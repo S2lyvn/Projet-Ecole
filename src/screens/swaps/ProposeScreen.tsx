@@ -17,6 +17,8 @@ import { activeListingFor } from '../../domain/swaps'
 import { ITEM_CONDITIONS } from '../../domain/types'
 import type { ItemCondition } from '../../domain/types'
 import { CATEGORY_LABELS, CONDITION_LABELS } from '../../domain/wording'
+import { track } from '../../app/track'
+import { isCompletePiece } from '../../domain/scan'
 import { DEMO_CIRCLE } from '../../data/sampleCommunity'
 import { SimulationNote } from './parts'
 
@@ -37,7 +39,7 @@ export function ProposeScreen() {
 
   const [condition, setCondition] = useState<ItemCondition>('very_good')
   const [note, setNote] = useState('')
-  const [circle, setCircle] = useState<'city' | 'circle'>('city')
+  const [circle, setCircle] = useState<'city' | 'circle' | 'partner'>(data.swaps.partner ? 'partner' : 'city')
   const [clean, setClean] = useState(false)
   const [honest, setHonest] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(!data.swaps.rulesAccepted)
@@ -66,16 +68,24 @@ export function ProposeScreen() {
     if (!garment || busy || !clean || !honest) return
     setBusy(true)
     try {
-      await run((r) =>
-        r.publishListing({
+      const partner = data.swaps.partner
+      const wasFrozen = data.swaps.scanBonus?.status === 'frozen'
+      const bonus = await run(async (r) => {
+        await r.publishListing({
           garmentId: garment.id,
           condition,
           note: note.trim() || null,
-          circle: circle === 'circle' ? DEMO_CIRCLE : null,
-        }),
-      )
+          circle: circle === 'circle' ? DEMO_CIRCLE : circle === 'partner' && partner ? partner.name : null,
+        })
+        return (await r.getSwapState()).scanBonus
+      })
       navigate('/echanges?vue=annonces')
-      showToast(`${garment.name} est dans la bourse. Tu gagneras 1 jeton à la remise.`)
+      if (wasFrozen && bonus?.status === 'usable') {
+        track('bonus_first_listing')
+        showToast(`${garment.name} est dans la bourse. Ton jeton bonus est débloqué !`)
+      } else {
+        showToast(`${garment.name} est dans la bourse. Tu gagneras 1 jeton à la remise.`)
+      }
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Publication impossible pour le moment.')
       setBusy(false)
@@ -158,10 +168,21 @@ export function ProposeScreen() {
           onChange={setCircle}
           options={[
             { value: 'city', label: data.swaps.city },
-            { value: 'circle', label: 'Ma promo' },
+            // Avec un cercle d'établissement, « Ma promo » ferait doublon : on garde la ville et l'établissement.
+            ...(data.swaps.partner
+              ? [{ value: 'partner' as const, label: 'Mon établissement' }]
+              : [{ value: 'circle' as const, label: 'Ma promo' }]),
           ]}
         />
       </div>
+
+      {data.swaps.scanBonus?.status === 'frozen' && (
+        <p className="m-0 rounded-2xl bg-accent-tint px-3 py-2 text-[13px] text-accent-ink">
+          {isCompletePiece(garment)
+            ? 'Publier cette pièce débloque ton jeton bonus. Garde-la en ligne 7 jours pour le garder.'
+            : 'Cette pièce n’a pas de photo ou de couleur : elle ne débloque pas ton jeton bonus. Scanne-la d’abord.'}
+        </p>
+      )}
 
       <fieldset className="m-0 flex flex-col rounded-3xl border border-line bg-surface px-4 py-1">
         <legend className="sr-only">Engagements</legend>

@@ -25,10 +25,10 @@ describe('invitation à la file d’attente', () => {
         <Harness />
       </MemoryRouter>,
     )
-    expect(screen.queryByRole('region', { name: /file d.attente/i })).toBeNull()
+    expect(screen.queryByRole('region', { name: /liste d.attente/i })).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'aller' }))
-    const link = await screen.findByRole('link', { name: /rejoindre la file d.attente/i })
+    const link = await screen.findByRole('link', { name: /rejoindre la liste d.attente/i })
     expect(link).toHaveAttribute('href', expect.stringContaining('systeme.io'))
 
     await user.click(screen.getByRole('button', { name: /plus tard/i }))

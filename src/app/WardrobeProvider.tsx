@@ -80,17 +80,31 @@ export function WardrobeProvider({ repository, children }: { repository: Reposit
     [repository],
   )
 
-  const demo = useMemo<DemoControls | null>(
-    () =>
-      repository.advanceDay && repository.reset && repository.simulateIncomingReservation
-        ? {
-            advanceDay: repository.advanceDay.bind(repository),
-            reset: repository.reset.bind(repository),
-            simulateIncomingReservation: repository.simulateIncomingReservation.bind(repository),
-          }
-        : null,
-    [repository],
-  )
+  const demo = useMemo<DemoControls | null>(() => {
+    const r = repository
+    if (
+      !r.advanceDay ||
+      !r.reset ||
+      !r.simulateIncomingReservation ||
+      !r.setSubscribed ||
+      !r.advanceMonth ||
+      !r.fillWardrobeToMilestone ||
+      !r.expireReservation ||
+      !r.leavePartnerCircle
+    ) {
+      return null
+    }
+    return {
+      advanceDay: r.advanceDay.bind(r),
+      reset: r.reset.bind(r),
+      simulateIncomingReservation: r.simulateIncomingReservation.bind(r),
+      setSubscribed: r.setSubscribed.bind(r),
+      advanceMonth: r.advanceMonth.bind(r),
+      fillWardrobeToMilestone: r.fillWardrobeToMilestone.bind(r),
+      expireReservation: r.expireReservation.bind(r),
+      leavePartnerCircle: r.leavePartnerCircle.bind(r),
+    }
+  }, [repository])
 
   if (error) {
     return (

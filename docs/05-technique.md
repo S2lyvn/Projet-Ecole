@@ -51,6 +51,12 @@ Alternative si l'équipe veut une vraie appli native : Expo (React Native) avec 
 
 **Point clé** : les écrans parlent à `repository.ts`, jamais directement à Supabase. On peut ainsi faire tourner toute l'appli avec des données d'exemple (étapes 1 et 2) avant de brancher Supabase (étape 3), et garder un mode démo pour la soutenance.
 
+## Langue de l'interface
+
+- Français par défaut, anglais en option (bouton « EN » de l'Accueil, ou « Langue / Language » dans le panneau de démo). Choix gardé sur l'appareil (`deepin.lang`).
+- Pas de bibliothèque : `src/app/i18n.tsx` fournit `tr('texte français', 'English text')`, écrit là où le texte s'affiche, pour qu'aucune traduction ne manque.
+- Les écrans ajoutés le 26 novembre 2026 sont traduits. Les écrans plus anciens (Looks, Armoire, fiche d'annonce, échange, achats) restent en français pour l'instant : voir la décision n° 21 de `08-decisions-ouvertes.md`.
+
 ## Variables d'environnement
 
 `.env.local` (jamais commité) :

@@ -1,13 +1,31 @@
 // Simulateur de la bourse d'échange : joue le rôle du serveur (fonctions RPC de docs/04-donnees.md).
 // Chaque fonction prend l'état et renvoie le nouvel état, sans rien modifier en place. C'est ici, et seulement ici,
 // que le registre des jetons change : les écrans passent par SwapRepository (CLAUDE.md, règle 4).
-import { RESERVE_REFUSAL_MESSAGES, TOKENS_PER_GARMENT, balanceOf, canReserve, reservationExpiresAt } from '../domain/tokens'
-import { ME, activeListingFor, handoverCodeFor, isSwapOpen, openReservationsOf } from '../domain/swaps'
+import { normalizeAccessCode } from '../domain/partner'
+import type { PartnerCircle } from '../domain/partner'
+import { countValidPieces, isDistinctValidPiece } from '../domain/scan'
+import {
+  RESERVE_REFUSAL_MESSAGES,
+  SCAN_BONUS_TOKENS,
+  TOKENS_PER_GARMENT,
+  bonusRefreezes,
+  canReserve,
+  claimPlanOf,
+  claimsLeftThisMonth,
+  claimsUsedThisMonth,
+  frozenTokens,
+  isBonusEligible,
+  reservationExpiresAt,
+  spendableBalance,
+  tokenCostOf,
+} from '../domain/tokens'
+import type { ScanBonus } from '../domain/tokens'
+import { ME, activeListingFor, claimRecordsOf, handoverCodeFor, isSwapOpen, openReservationsOf } from '../domain/swaps'
 import type { Swap, SwapListing } from '../domain/swaps'
 import type { Garment, IsoDate, LedgerEntry } from '../domain/types'
 import { LISTING_NOT_FOUND_MESSAGE, NOT_FOUND_MESSAGE, SWAP_NOT_FOUND_MESSAGE } from './repository'
 import type { PublishListingInput } from './repository'
-import { SIMULATED_REPLIES, stamp } from './sampleCommunity'
+import { DEMO_PARTNER_CODES, SIMULATED_REPLIES, stamp } from './sampleCommunity'
 import type { CommunityState } from './sampleCommunity'
 
 export interface SwapWorld {
@@ -19,8 +37,12 @@ export interface SwapWorld {
 type Change<T> = { world: SwapWorld; value: T }
 
 /** Fait avancer l'horloge simulée de quelques minutes et renvoie l'horodatage. */
+/** Dernière minute de la journée simulée (les horodatages partent de 9 h UTC) : l'horloge ne passe jamais au lendemain. */
+const LAST_MINUTE_OF_DAY = 14 * 60 + 59
+
 function tick(world: SwapWorld, minutes = 1): { world: SwapWorld; at: string } {
-  const clock = world.community.clock + minutes
+  // Bornée : sinon des centaines d'actions dans la journée horodateraient le lendemain (et le mois suivant pour le quota).
+  const clock = Math.min(world.community.clock + minutes, LAST_MINUTE_OF_DAY)
   return { world: { ...world, community: { ...world.community, clock } }, at: stamp(world.today, clock) }
 }
 
@@ -68,6 +90,7 @@ export function publishListing(world: SwapWorld, input: PublishListingInput): Ch
   if (garment.status !== 'active') throw new Error('Cette pièce n’est plus dans ton dressing.')
   if (activeListingFor(world.community.listings, garment.id)) throw new Error('Cette pièce est déjà proposée à l’échange.')
   if (!world.community.rulesAccepted) throw new Error('Accepte d’abord les règles de la communauté.')
+  assertCircleAccess(world, input.circle)
   const note = input.note?.trim() || null
   let w = world
   const idResult = nextId(w, 'l-me-')
@@ -94,27 +117,140 @@ export function publishListing(world: SwapWorld, input: PublishListingInput): Ch
     createdAt: time.at,
   }
   w = { ...w, community: { ...w.community, listings: [...w.community.listings, listing] } }
+  // Première pièce valide publiée : le jeton bonus gelé devient utilisable.
+  if (w.community.scanBonus?.status === 'frozen' && isValidGarment(w, garment)) {
+    w = withBonus(w, { status: 'usable', creditedOn: w.community.scanBonus.creditedOn, listingId: listing.id, unlockedOn: w.today })
+  }
   return { world: w, value: listing }
+}
+
+function withBonus(world: SwapWorld, scanBonus: ScanBonus | null): SwapWorld {
+  return { ...world, community: { ...world.community, scanBonus } }
+}
+
+/** Pièce valide au sens du bonus (simulation de la détection des doublons, voir domain/scan.ts). */
+function isValidGarment(world: SwapWorld, garment: Garment): boolean {
+  const index = world.garments.findIndex((g) => g.id === garment.id)
+  return isDistinctValidPiece(garment, world.garments.slice(0, Math.max(0, index)))
+}
+
+/** Annonce de l'utilisateur encore en jeu (ouverte ou réservée) sur une pièce valide, hors « exceptId ». */
+function otherActiveValidListing(world: SwapWorld, exceptId: string): SwapListing | undefined {
+  return world.community.listings.find((l) => {
+    if (l.ownerId !== ME || l.id === exceptId || l.garmentId === null) return false
+    if (l.status !== 'open' && l.status !== 'reserved') return false
+    const garment = world.garments.find((g) => g.id === l.garmentId)
+    return garment !== undefined && isValidGarment(world, garment)
+  })
+}
+
+/**
+ * Annonce retirée (par l'utilisateur ou parce que la pièce a quitté l'armoire) : si c'est celle qui a dégelé
+ * le bonus, et moins de BONUS_REFREEZE_DAYS jours après, le bonus est de nouveau gelé. Une autre annonce
+ * valide encore en jeu reprend le rôle (le délai repart de zéro).
+ */
+function afterListingWithdrawn(world: SwapWorld, listingId: string): SwapWorld {
+  const bonus = world.community.scanBonus
+  if (bonus?.status !== 'usable' || bonus.listingId !== listingId) return world
+  if (!bonusRefreezes(bonus.unlockedOn, world.today)) return world
+  const other = otherActiveValidListing(world, listingId)
+  return withBonus(
+    world,
+    other
+      ? { ...bonus, listingId: other.id, unlockedOn: world.today }
+      : { status: 'frozen', reason: 'withdrawn_early', creditedOn: bonus.creditedOn },
+  )
+}
+
+/**
+ * Palier de numérisation : 1 jeton bonus (motif scan_milestone), une seule fois par compte, gelé tant
+ * qu'aucune pièce valide n'est publiée à l'échange. Appelé après chaque ajout de pièce.
+ */
+export function checkScanMilestone(world: SwapWorld): Change<boolean> {
+  if (!isBonusEligible(countValidPieces(world.garments), world.community.ledger)) return { world, value: false }
+  const time = tick(world)
+  let w = addLedger(time.world, [{ amount: SCAN_BONUS_TOKENS, reason: 'scan_milestone', swapId: null }], time.at)
+  const published = otherActiveValidListing(w, '')
+  w = withBonus(
+    w,
+    published
+      ? { status: 'usable', creditedOn: w.today, listingId: published.id, unlockedOn: w.today }
+      : { status: 'frozen', reason: 'not_published', creditedOn: w.today },
+  )
+  return { world: w, value: true }
+}
+
+export const UNKNOWN_PARTNER_CODE_MESSAGE = 'Ce code ne correspond à aucun établissement partenaire.'
+
+/** Code d'accès d'un établissement partenaire : le membre rejoint son cercle privé (licence, pas de quota). */
+export function joinPartnerCircle(world: SwapWorld, rawCode: string): Change<PartnerCircle> {
+  const code = normalizeAccessCode(rawCode)
+  if (code === '') throw new Error('Saisis le code donné par ton établissement.')
+  const found = DEMO_PARTNER_CODES.find((p) => p.code === code)
+  if (!found) throw new Error(UNKNOWN_PARTNER_CODE_MESSAGE)
+  const partner: PartnerCircle = { ...found, joinedOn: world.today }
+  return { world: { ...world, community: { ...world.community, partner } }, value: partner }
+}
+
+/** Quitter le cercle : refusé tant qu'un échange du cercle est en cours ; mes annonces encore ouvertes du cercle sont retirées. */
+export function leavePartnerCircle(world: SwapWorld): SwapWorld {
+  const name = world.community.partner?.name
+  if (!name) return world
+  const circleListings = new Set(world.community.listings.filter((l) => l.circle === name).map((l) => l.id))
+  const ongoing = world.community.swaps.some(
+    (s) => isSwapOpen(s) && circleListings.has(s.listingId) && (s.giverId === ME || s.receiverId === ME),
+  )
+  if (ongoing) throw new Error('Termine ou annule d’abord tes échanges en cours dans ce cercle.')
+  let w = world
+  for (const l of world.community.listings) {
+    if (l.ownerId === ME && l.circle === name && l.status === 'open') {
+      w = afterListingWithdrawn(withListing(w, { ...l, status: 'cancelled' }), l.id)
+    }
+  }
+  return { ...w, community: { ...w.community, partner: null } }
+}
+
+/** Annonce d'un cercle d'établissement : réservée à ses membres (contrôle du « serveur », pas seulement de l'affichage). */
+function assertCircleAccess(world: SwapWorld, circle: string | null): void {
+  if (circle === null) return
+  const isPartnerCircle = DEMO_PARTNER_CODES.some((p) => p.name === circle)
+  if (isPartnerCircle && world.community.partner?.name !== circle) {
+    throw new Error('Cette pièce est réservée aux membres du cercle de son établissement.')
+  }
+}
+
+export function setSubscribed(world: SwapWorld, subscribed: boolean): SwapWorld {
+  return { ...world, community: { ...world.community, subscribed } }
 }
 
 export function withdrawListing(world: SwapWorld, listingId: string): SwapWorld {
   const listing = findListing(world, listingId)
   if (listing.ownerId !== ME) throw new Error('Ce n’est pas ton annonce.')
   if (listing.status !== 'open') throw new Error('Cette annonce est réservée : annule d’abord l’échange.')
-  return withListing(world, { ...listing, status: 'cancelled' })
+  return afterListingWithdrawn(withListing(world, { ...listing, status: 'cancelled' }), listing.id)
 }
 
-/** reserve_listing : contrôles, blocage d'1 jeton, annonce réservée. */
+/** Réclamations restantes ce mois pour l'utilisateur (null = pas de plafond). */
+export function claimsLeft(world: SwapWorld): number | null {
+  const { community } = world
+  const plan = claimPlanOf({ subscribed: community.subscribed, partner: community.partner !== null })
+  return claimsLeftThisMonth(plan, claimsUsedThisMonth(claimRecordsOf(community.swaps, ME), world.today))
+}
+
+/** reserve_listing : contrôles (dont le quota du mois, compté ici), blocage d'1 jeton, annonce réservée. */
 export function reserveListing(world: SwapWorld, listingId: string, receiverId = ME): Change<Swap> {
   const listing = findListing(world, listingId)
   if (listing.status !== 'open') throw new Error('Cette pièce vient d’être réservée par quelqu’un d’autre.')
+  if (receiverId === ME) assertCircleAccess(world, listing.circle)
   if (receiverId === ME) {
     const check = canReserve({
       isAdult: world.community.isAdult,
       isOwner: listing.ownerId === ME,
       openReservations: openReservationsOf(world.community.swaps, ME),
-      balance: balanceOf(world.community.ledger),
-      cost: TOKENS_PER_GARMENT,
+      balance: spendableBalance(world.community.ledger, world.community.scanBonus),
+      cost: tokenCostOf(listing.item),
+      frozen: frozenTokens(world.community.scanBonus),
+      claimsLeft: claimsLeft(world),
     })
     if (!check.ok) throw new Error(RESERVE_REFUSAL_MESSAGES[check.reason])
   }
@@ -298,7 +434,8 @@ export function simulateIncomingReservation(world: SwapWorld): Change<Swap> {
 
 /** expire_swaps : réservations sans rendez-vous depuis 72 h annulées, jeton débloqué (appelé chaque jour). */
 export function expireReservations(world: SwapWorld): SwapWorld {
-  const now = stamp(world.today, 0)
+  // Fin de la journée simulée : une réservation qui arrive à 72 h dans la journée expire ce jour-là, comme l'annonce l'écran.
+  const now = stamp(world.today, LAST_MINUTE_OF_DAY)
   let w = world
   for (const swap of world.community.swaps) {
     if (swap.status === 'reserved' && swap.expiresAt <= now) w = cancelSwap(w, swap.id).world
@@ -309,10 +446,33 @@ export function expireReservations(world: SwapWorld): SwapWorld {
 /** Une pièce donnée, vendue ou archivée ne peut plus être proposée : son annonce ouverte est retirée. */
 export function withdrawListingsOfInactive(world: SwapWorld): SwapWorld {
   const inactive = new Set(world.garments.filter((g) => g.status !== 'active').map((g) => g.id))
-  const listings = world.community.listings.map((l) =>
-    l.ownerId === ME && l.status === 'open' && l.garmentId !== null && inactive.has(l.garmentId)
-      ? { ...l, status: 'cancelled' as const }
-      : l,
-  )
-  return { ...world, community: { ...world.community, listings } }
+  const closed: string[] = []
+  const gone = (l: SwapListing) =>
+    l.ownerId === ME && (l.status === 'open' || l.status === 'reserved') && l.garmentId !== null && inactive.has(l.garmentId)
+  // Annonce réservée : l'échange en cours est annulé (le receveur, fictif ici, récupère son jeton côté serveur).
+  const swaps = world.community.swaps.map((s) => {
+    const listing = world.community.listings.find((l) => l.id === s.listingId)
+    return listing && gone(listing) && isSwapOpen(s) ? { ...s, status: 'cancelled' as const } : s
+  })
+  const listings = world.community.listings.map((l) => {
+    if (gone(l)) {
+      closed.push(l.id)
+      return { ...l, status: 'cancelled' as const }
+    }
+    return l
+  })
+  let w: SwapWorld = { ...world, community: { ...world.community, listings, swaps } }
+  for (const id of closed) w = afterListingWithdrawn(w, id)
+  return w
+}
+
+/** Démo : la plus ancienne réservation de l'utilisateur sans rendez-vous expire tout de suite (72 h écoulées). */
+export function expireMyOldestReservation(world: SwapWorld): Change<Swap> {
+  const swap = world.community.swaps
+    .filter((s) => s.receiverId === ME && s.status === 'reserved')
+    .sort((a, b) => a.reservedAt.localeCompare(b.reservedAt))[0]
+  if (!swap) throw new Error('Réclame d’abord une pièce, sans fixer le rendez-vous.')
+  const cancelled = cancelSwap(world, swap.id)
+  const listing = findListing(cancelled.world, swap.listingId)
+  return { world: withListing(cancelled.world, { ...listing, status: 'open' }), value: cancelled.value }
 }

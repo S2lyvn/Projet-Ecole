@@ -1,5 +1,7 @@
 // Interface d'accès aux données : les écrans parlent à ce contrat, jamais directement à Supabase (docs/05-technique.md).
 // Tout est asynchrone pour que l'implémentation Supabase (étape 3) s'y branche sans toucher aux écrans.
+import type { PartnerCircle } from '../domain/partner'
+import type { ScanBonus } from '../domain/tokens'
 import type { DormancyThreshold } from '../domain/dormancy'
 import type { Member, MySizes, Swap, SwapListing } from '../domain/swaps'
 import type { UsagePeriod } from '../domain/usage'
@@ -64,6 +66,8 @@ export interface NewGarment {
   acquiredAt?: IsoDate
   /** Par défaut : 'manual'. */
   source?: GarmentSource
+  /** Photo de la pièce (démo : photo simulée) ; requise pour compter dans la jauge de numérisation. */
+  photoPath?: string | null
 }
 
 export interface WardrobeRepository {
@@ -119,6 +123,14 @@ export interface SwapState {
   neighborhood: string
   isAdult: boolean
   rulesAccepted: boolean
+  /** Prénom affiché (« Bonjour Léa ») : fictif en démo. */
+  myName: string
+  /** Abonnement simulé : aucun paiement, aucun jeton donné ni vendu. */
+  subscribed: boolean
+  /** Cercle de l'établissement partenaire, ou null. */
+  partner: PartnerCircle | null
+  /** Jeton bonus de numérisation (gelé ou utilisable), ou null tant que le palier n'est pas atteint. */
+  scanBonus: ScanBonus | null
 }
 
 export interface PublishListingInput {
@@ -151,6 +163,8 @@ export interface SwapRepository {
   /** Annulation avant la remise : jeton débloqué, annonce remise en ligne. */
   cancelSwap(swapId: string): Promise<Swap>
   rateSwap(swapId: string, rating: number): Promise<Swap>
+  /** Code d'accès d'un établissement : rejoint son cercle privé (refus : code inconnu). */
+  joinPartnerCircle(code: string): Promise<PartnerCircle>
 }
 
 /** Commandes réservées au mode démo (soutenance). */
@@ -161,6 +175,16 @@ export interface DemoControls {
   reset(): Promise<void>
   /** Bourse simulée : un membre fictif réserve la première annonce ouverte de l'utilisateur. */
   simulateIncomingReservation(): Promise<Swap>
+  /** Abonné ou non (simulé, sans paiement). */
+  setSubscribed(subscribed: boolean): Promise<void>
+  /** Saute au 1er du mois suivant, jour après jour (expirations comprises) ; renvoie le nouveau jour. */
+  advanceMonth(): Promise<IsoDate>
+  /** Ajoute des pièces d'exemple valides jusqu'au palier du jeton bonus ; renvoie le nombre ajouté. */
+  fillWardrobeToMilestone(): Promise<number>
+  /** La plus ancienne réclamation sans rendez-vous expire (jeton et quota rendus). */
+  expireReservation(): Promise<Swap>
+  /** Quitte le cercle partenaire. */
+  leavePartnerCircle(): Promise<void>
 }
 
 export const NOT_FOUND_MESSAGE = 'Pièce introuvable'

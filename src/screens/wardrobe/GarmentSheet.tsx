@@ -6,6 +6,7 @@ import { useWardrobe } from '../../app/WardrobeProvider'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Button, IconButton } from '../../components/Button'
 import { GarmentTile } from '../../components/GarmentTile'
+import { tokenCostOf } from '../../domain/tokens'
 import { Icon } from '../../components/Icon'
 import { useToast } from '../../components/Toast'
 import { daysSinceLastWear, garmentState } from '../../domain/dormancy'
@@ -120,6 +121,11 @@ export function GarmentSheet({
               <Icon name="swap" size={20} />
               {listed ? 'Voir son annonce' : 'Donner à la communauté'}
             </Button>
+            {!listed && (
+              <p className="m-0 -mt-1 text-center text-[12px] text-muted">
+                Valeur d’échange : {tokenCostOf(garment)} jeton, gagné à la remise.
+              </p>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5">
               <Button disabled={busy} onClick={() => act(actions.sell, false)}>

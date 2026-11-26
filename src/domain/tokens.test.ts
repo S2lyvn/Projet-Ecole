@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BONUS_REFREEZE_DAYS,
+  FREE_CLAIMS_PER_MONTH,
+  REPORT_MILESTONE,
+  SCAN_BONUS_TOKENS,
+  SCAN_MILESTONE,
   balanceOf,
+  bonusRefreezes,
+  bonusSecuredOn,
   canReserve,
+  claimPlanOf,
+  claimsLeftThisMonth,
+  claimsUsedThisMonth,
+  frozenTokens,
+  hasScanBonus,
+  isBonusEligible,
+  nextRenewalDate,
+  spendableBalance,
+  tokenCostOf,
   heldTokens,
   isReservationExpired,
   MAX_OPEN_RESERVATIONS,
   RESERVATION_HOURS,
   RESERVE_REFUSAL_MESSAGES,
+  RESERVE_REFUSAL_MESSAGES_EN,
   reservationExpiresAt,
   TOKENS_PER_GARMENT,
   WELCOME_TOKENS,
@@ -128,9 +145,18 @@ describe('jetons', () => {
         not_adult: 'La bourse est ouverte aux 18 ans et plus pour le moment.',
         own_listing: 'C’est ta propre annonce : elle attend quelqu’un d’autre.',
         too_many_reservations: 'Tu as déjà 3 réservations en cours. Termine ou annule l’une d’elles pour en faire une autre.',
-        insufficient_tokens: 'Il te faut un jeton. Donne une pièce : tu en gagnes un à la remise.',
+        insufficient_tokens:
+          'Il te faut un jeton. Donne une pièce : tu en gagnes un à la remise. Ou scanne ton armoire : un jeton bonus t’attend à 35 pièces.',
+        bonus_frozen: 'Ton jeton bonus est gelé : publie une pièce à l’échange pour le débloquer.',
+        monthly_quota_reached:
+          'Ta réclamation du mois est utilisée. La prochaine arrive le 1er du mois prochain ; l’abonnement permet de réclamer plus souvent.',
       })
       for (const message of Object.values(RESERVE_REFUSAL_MESSAGES)) expect(message).not.toMatch(/\bvous\b/i)
+      // Même refus en anglais, et jamais d'euros ni d'achat de jetons.
+      expect(Object.keys(RESERVE_REFUSAL_MESSAGES_EN)).toEqual(Object.keys(RESERVE_REFUSAL_MESSAGES))
+      for (const message of [...Object.values(RESERVE_REFUSAL_MESSAGES), ...Object.values(RESERVE_REFUSAL_MESSAGES_EN)]) {
+        expect(message).not.toMatch(/€|euro|acheter|buy/i)
+      }
     })
   })
 
@@ -164,6 +190,89 @@ describe('jetons', () => {
       expect(() => reservationExpiresAt('2026-10-27T08:30:00')).toThrow('Horodatage invalide')
       expect(() => reservationExpiresAt('2026-10-27')).toThrow('Horodatage invalide')
       expect(() => isReservationExpired(reservedAt, '2026-10-30T08:30:00')).toThrow('Horodatage invalide')
+    })
+  })
+})
+
+describe('business model du 26 novembre 2026', () => {
+  const at = (day: string) => `${day}T09:00:00.000Z`
+
+  it('fixe les nouvelles constantes', () => {
+    expect(FREE_CLAIMS_PER_MONTH).toBe(1)
+    expect(SCAN_MILESTONE).toBe(35)
+    expect(REPORT_MILESTONE).toBe(50)
+    expect(BONUS_REFREEZE_DAYS).toBe(7)
+    expect(tokenCostOf({ category: 'dress' })).toBe(TOKENS_PER_GARMENT)
+  })
+
+  describe('réclamation du mois', () => {
+    it('compte les réclamations du mois calendaire, sans les annulées ni les expirées', () => {
+      const claims = [
+        { reservedAt: at('2026-11-03'), cancelled: false },
+        { reservedAt: at('2026-11-10'), cancelled: true },
+        { reservedAt: at('2026-10-30'), cancelled: false },
+      ]
+      expect(claimsUsedThisMonth(claims, '2026-11-26')).toBe(1)
+      expect(claimsUsedThisMonth(claims, '2026-12-01')).toBe(0)
+    })
+
+    it('sans abonnement : 1 réclamation par mois, renouvelée le 1er', () => {
+      expect(claimsLeftThisMonth('free', 0)).toBe(1)
+      expect(claimsLeftThisMonth('free', 1)).toBe(0)
+      expect(claimsLeftThisMonth('free', 3)).toBe(0)
+      expect(claimsLeftThisMonth('free', 1, 3)).toBe(2)
+      expect(nextRenewalDate('2026-11-26')).toBe('2026-12-01')
+      expect(nextRenewalDate('2026-12-31')).toBe('2027-01-01')
+    })
+
+    it('abonné ou membre partenaire : pas de plafond mensuel', () => {
+      expect(claimsLeftThisMonth('subscriber', 9)).toBeNull()
+      expect(claimsLeftThisMonth('partner', 9)).toBeNull()
+      expect(claimPlanOf({ subscribed: false, partner: false })).toBe('free')
+      expect(claimPlanOf({ subscribed: true, partner: false })).toBe('subscriber')
+      expect(claimPlanOf({ subscribed: true, partner: true })).toBe('partner')
+    })
+
+    it('refuse la deuxième réclamation du mois, en proposant l’abonnement', () => {
+      expect(canReserve(check({ claimsLeft: 1 }))).toEqual({ ok: true })
+      expect(canReserve(check({ claimsLeft: 0 }))).toEqual({ ok: false, reason: 'monthly_quota_reached' })
+      expect(canReserve(check({ claimsLeft: null }))).toEqual({ ok: true })
+      expect(RESERVE_REFUSAL_MESSAGES.monthly_quota_reached).toMatch(/Ta réclamation du mois est utilisée/)
+      expect(RESERVE_REFUSAL_MESSAGES.monthly_quota_reached).toMatch(/abonnement/)
+    })
+
+    it('sans jeton, parle du jeton et non de l’abonnement (il ne donne pas de jeton)', () => {
+      expect(canReserve(check({ balance: 0, claimsLeft: 0 }))).toEqual({ ok: false, reason: 'insufficient_tokens' })
+      expect(RESERVE_REFUSAL_MESSAGES.insufficient_tokens).not.toMatch(/abonnement/)
+    })
+  })
+
+  describe('jeton bonus de numérisation', () => {
+    const bonusEntry = entry(SCAN_BONUS_TOKENS, 'scan_milestone', null)
+
+    it('est éligible à 35 pièces valides, une seule fois par compte', () => {
+      expect(isBonusEligible(34, [])).toBe(false)
+      expect(isBonusEligible(35, [])).toBe(true)
+      expect(isBonusEligible(80, [bonusEntry])).toBe(false)
+      expect(hasScanBonus([bonusEntry])).toBe(true)
+    })
+
+    it('gelé : compté dans le registre mais pas utilisable', () => {
+      const frozen = { status: 'frozen' as const, reason: 'not_published' as const, creditedOn: '2026-11-26' }
+      expect(balanceOf([bonusEntry])).toBe(1)
+      expect(spendableBalance([bonusEntry], frozen)).toBe(0)
+      expect(spendableBalance([bonusEntry, entry(1, 'earn')], frozen)).toBe(1)
+      expect(canReserve(check({ balance: 0, frozen: 1 }))).toEqual({ ok: false, reason: 'bonus_frozen' })
+      const usable = { status: 'usable' as const, creditedOn: '2026-11-26', listingId: 'l1', unlockedOn: '2026-11-27' }
+      expect(spendableBalance([bonusEntry], usable)).toBe(1)
+      expect(frozenTokens(null)).toBe(0)
+    })
+
+    it('se regèle si la pièce est retirée dans les 7 jours', () => {
+      expect(bonusRefreezes('2026-11-26', '2026-11-26')).toBe(true)
+      expect(bonusRefreezes('2026-11-26', '2026-12-02')).toBe(true)
+      expect(bonusRefreezes('2026-11-26', '2026-12-03')).toBe(false)
+      expect(bonusSecuredOn('2026-11-26')).toBe('2026-12-03')
     })
   })
 })

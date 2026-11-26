@@ -71,8 +71,16 @@ describe('écran Aujourd’hui', () => {
     expect(await screen.findByText(/Le miroir détectera la tenue demain\s: rien à confirmer\./)).toBeInTheDocument()
   })
 
-  it('« Autre proposition » passe à l’orpheline suivante', async () => {
-    const { user, repository } = renderApp('/looks')
+  it('sans abonnement : 1 proposition par jour, et l’abonnement pour les autres', async () => {
+    renderApp('/looks')
+    await outfitCard()
+    expect(screen.queryByRole('button', { name: 'Autre proposition' })).not.toBeInTheDocument()
+    const lock = screen.getByRole('region', { name: 'Ta proposition du jour' })
+    expect(within(lock).getByRole('link', { name: 'Voir l’abonnement' })).toHaveAttribute('href', '/abonnement')
+  })
+
+  it('abonné : « Autre proposition » passe à l’orpheline suivante', async () => {
+    const { user, repository } = renderApp('/looks', { subscribed: true })
     await outfitCard()
     const other = screen.getByRole('button', { name: 'Autre proposition' })
     await user.click(other)
@@ -86,8 +94,8 @@ describe('écran Aujourd’hui', () => {
     expect(screen.getByText(/^Nouvelle proposition\s: Pull col rond gris\.$/)).toBeInTheDocument()
   })
 
-  it('« Autre proposition » prévient quand il n’y a qu’une seule orpheline possible', async () => {
-    const { user, repository } = renderApp('/looks')
+  it('abonné : « Autre proposition » prévient quand il n’y a qu’une seule orpheline possible', async () => {
+    const { user, repository } = renderApp('/looks', { subscribed: true })
     await outfitCard()
     for (const id of await clothesIds(repository)) if (id !== 'g17') await repository.washGarment(id)
     // Aller-retour par « Pas aujourd’hui » pour recharger les données.

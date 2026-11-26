@@ -125,4 +125,27 @@ describe('panneau de démonstration', () => {
     expect(screen.queryByRole('button', { name: 'Avancer d’un jour' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Démo' })).not.toBeInTheDocument()
   })
+
+  it('commandes du modèle du 26 novembre : mois suivant, expiration, abonnement, code partenaire', async () => {
+    const { user, repository } = renderDemo('/echanges/annonce/l1')
+    const aside = await panel()
+
+    // Réservation sans rendez-vous qui expire : jeton et réclamation rendus.
+    await user.click(await screen.findByRole('button', { name: 'Réclamer cette pièce · 1 jeton' }))
+    await screen.findByRole('heading', { name: 'Fixer le rendez-vous' })
+    await user.click(within(aside).getByRole('button', { name: 'Faire expirer ma réservation' }))
+    expect(await screen.findByText(/jeton et réclamation rendus/)).toBeInTheDocument()
+    expect((await repository.getSwapState()).swaps.find((s) => s.listingId === 'l1')?.status).toBe('cancelled')
+
+    await user.click(within(aside).getByRole('button', { name: 'Avancer d’un mois' }))
+    expect(await within(aside).findByText('Dimanche 1 novembre')).toBeInTheDocument()
+
+    await user.click(within(aside).getByRole('switch', { name: /Abonné·e/ }))
+    expect(await screen.findByText(/plus de plafond mensuel/)).toBeInTheDocument()
+    expect((await repository.getSwapState()).subscribed).toBe(true)
+
+    await user.click(within(aside).getByRole('button', { name: 'Saisir le code CAMPUS-DEMO' }))
+    expect(await screen.findByText(/bienvenue dans le cercle de Campus d’exemple/)).toBeInTheDocument()
+    expect(within(aside).getByRole('button', { name: 'Quitter le cercle partenaire' })).toBeInTheDocument()
+  })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Critère de fin de l'étape 2 : refaire le parcours conseillé du prototype dans la vraie appli.
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -77,15 +77,30 @@ describe('parcours conseillé', () => {
     await user.click(await screen.findByLabelText('La pièce est propre'))
     await user.click(screen.getByLabelText('J’ai signalé les défauts'))
     await user.click(screen.getByRole('button', { name: 'Mettre dans la bourse' }))
-    await title('Échanges')
+    await title('Cercle')
     expect(await screen.findByRole('list', { name: 'Mes annonces' })).toHaveTextContent(pieceName)
 
-    // 5. Près de chez soi : ouvrir la carte, toucher un quartier, réclamer une pièce avec son jeton.
-    await user.click(tab(/Carte/))
-    await title('Autour de toi')
-    await user.click(await screen.findByRole('button', { name: /^Saint-Jacques/ }))
+    // 5. Près de chez soi : la Bourse du Cercle (liste), réclamer une pièce avec son jeton (réclamation du mois).
+    await user.click(screen.getByRole('tab', { name: 'Bourse' }))
     await user.click(await screen.findByRole('link', { name: /Robe fleurie d’été/ }))
+    expect(screen.getByText(/Ce sera ta réclamation du mois/)).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Réclamer cette pièce · 1 jeton' }))
     expect(await screen.findByRole('heading', { name: 'Fixer le rendez-vous' })).toBeInTheDocument()
-  }, 30_000) // Long parcours de bout en bout : délai large pour les machines chargées.
+
+    // 6. Modèle du 26 novembre : palier de numérisation (jeton bonus), quota du mois atteint, puis abonnement.
+    await user.click(within(panel).getByRole('button', { name: 'Armoire à 35 pièces' }))
+    expect(await screen.findByText(/1 jeton bonus/)).toBeInTheDocument()
+    expect((await repository.getSwapState()).ledger.filter((e) => e.reason === 'scan_milestone')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Retour à mes échanges' }))
+    await user.click(await screen.findByRole('tab', { name: 'Bourse' }))
+    await user.click(await screen.findByRole('link', { name: /Jean mom bleu clair/ }))
+    // Une pièce est déjà publiée : le bonus est utilisable, mais la réclamation du mois est prise.
+    expect(await screen.findByText('Ta réclamation du mois est utilisée')).toBeInTheDocument()
+    const claim = screen.getByRole('button', { name: 'Réclamer cette pièce · 1 jeton' })
+    expect(claim).toHaveAttribute('aria-disabled', 'true')
+    await user.click(within(panel).getByRole('switch', { name: /Abonné·e/ }))
+    await waitFor(() => expect(claim).not.toHaveAttribute('aria-disabled', 'true'))
+    await user.click(claim)
+    expect(await screen.findByRole('heading', { name: 'Fixer le rendez-vous' })).toBeInTheDocument()
+  }, 40_000) // Long parcours de bout en bout : délai large pour les machines chargées.
 })

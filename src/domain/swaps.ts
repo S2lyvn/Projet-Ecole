@@ -1,6 +1,7 @@
 // Bourse d'échange entre membres (docs/03-communaute-echange.md) : types et règles d'affichage.
 // Les écritures (réclamer, remettre, jetons) sont faites par le « serveur » : le simulateur local aujourd'hui,
 // les fonctions RPC Supabase à l'étape 4. Rien ici ne modifie un solde.
+import type { ClaimRecord } from './tokens'
 import type { Agreement, GarmentCategory, IsoDateTime, ItemCondition } from './types'
 
 /** Identifiant de l'utilisateur de l'appli dans la bourse. */
@@ -106,6 +107,13 @@ export function isSwapOpen(swap: Pick<Swap, 'status'>): boolean {
 /** Réservations en cours de l'utilisateur comme receveur (limite de 3, docs/03). */
 export function openReservationsOf(swaps: readonly Swap[], memberId: string): number {
   return swaps.filter((s) => s.receiverId === memberId && isSwapOpen(s)).length
+}
+
+/** Réclamations faites par un membre, pour le quota du mois : annulées et expirées rendent le quota. */
+export function claimRecordsOf(swaps: readonly Swap[], memberId: string): ClaimRecord[] {
+  return swaps
+    .filter((s) => s.receiverId === memberId)
+    .map((s) => ({ reservedAt: s.reservedAt, cancelled: s.status === 'cancelled' || s.status === 'refused' }))
 }
 
 /** Rôle de l'utilisateur dans un échange. */

@@ -1,12 +1,16 @@
-// Accueil : la carte de proximité. On voit autour de soi les personnes et les pièces disponibles, par quartier.
+// Bourse du Cercle : les pièces disponibles autour de soi, par quartier. La vue Liste est ouverte à tous ;
+// la vue Carte fait partie de l'abonnement (business model du 26 novembre 2026), comme la licence partenaire.
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
+import { useLang } from '../../app/i18n'
+import { useMembership } from '../../app/membership'
 import { useWardrobe } from '../../app/WardrobeProvider'
+import { PremiumLock } from '../../components/PremiumLock'
+import { Switch } from '../../components/Switch'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { Icon } from '../../components/Icon'
 import { Pills } from '../../components/Pills'
-import { ScreenHeader } from '../../components/ScreenHeader'
 import { Segmented } from '../../components/Segmented'
 import {
   ME,
@@ -16,9 +20,8 @@ import {
   listingsNear,
 } from '../../domain/swaps'
 import type { DistanceFilter } from '../../domain/swaps'
-import { balanceOf } from '../../domain/tokens'
 import { ListingCard } from '../swaps/ListingCard'
-import { SimulationNote, TokensPill } from '../swaps/parts'
+import { SimulationNote } from '../swaps/parts'
 import { DEFAULT_FILTERS, FiltersSheet, activeFilterCount } from './FiltersSheet'
 import type { MapFilters } from './FiltersSheet'
 import { NeighborhoodMap } from './NeighborhoodMap'
@@ -42,10 +45,34 @@ const listItem = {
   show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 420, damping: 32 } },
 }
 
-export function MapScreen() {
+const ALERTS_KEY = 'deepin.size-alerts'
+
+function readAlerts(): boolean {
+  try {
+    return localStorage.getItem(ALERTS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function Bourse() {
   const { data, run } = useWardrobe()
+  const { premium } = useMembership()
+  const { tr } = useLang()
   const community = data.swaps
-  const [view, setView] = useState<View>('carte')
+  // Sans abonnement, la Bourse s'ouvre sur la Liste ; toucher « Carte » montre ce que l'abonnement apporte.
+  const [chosenView, setView] = useState<View | null>(null)
+  const view: View = chosenView ?? (premium ? 'carte' : 'liste')
+  // Alertes de nouvelles pièces à ma taille (abonnement) : préférence de démo gardée sur l'appareil.
+  const [alerts, setAlertsState] = useState(readAlerts)
+  function setAlerts(on: boolean) {
+    setAlertsState(on)
+    try {
+      localStorage.setItem(ALERTS_KEY, on ? '1' : '0')
+    } catch {
+      /* stockage bloqué */
+    }
+  }
   // 3 km au départ : les remises en main propre restent faciles.
   const [maxKm, setMaxKm] = useState<DistanceFilter>(3)
   const [filters, setFilters] = useState<MapFilters>(DEFAULT_FILTERS)
@@ -67,7 +94,7 @@ export function MapScreen() {
 
   return (
     <>
-      <ScreenHeader brand title="Autour de toi" />
+      <h2 className="m-0 font-display text-[21px] leading-tight font-bold">{tr('Autour de toi', 'Around you')}</h2>
 
       <div className="flex items-center gap-2.5">
         <label className="relative flex min-w-0 flex-1 items-center">
@@ -87,18 +114,17 @@ export function MapScreen() {
             ))}
           </select>
         </label>
-        <TokensPill count={balanceOf(community.ledger)} />
       </div>
 
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1">
           <Segmented
-            label="Affichage"
+            label={tr('Affichage', 'View')}
             value={view}
             onChange={setView}
             options={[
-              { value: 'carte', label: 'Carte' },
-              { value: 'liste', label: 'Liste' },
+              { value: 'carte', label: tr('Carte', 'Map') },
+              { value: 'liste', label: tr('Liste', 'List') },
             ]}
           />
         </div>
@@ -131,7 +157,19 @@ export function MapScreen() {
           transition={{ duration: 0.16 }}
           className="flex flex-col gap-4"
         >
-          {view === 'carte' ? (
+          {view === 'carte' && !premium ? (
+            <>
+              <PremiumLock title={tr('La carte est incluse dans l’abonnement', 'The map comes with the subscription')} from="carte">
+                {tr(
+                  'Vois d’un coup d’œil les pièces et les membres de chaque quartier. La vue Liste reste ouverte à tous, avec les distances.',
+                  'See the pieces and members of each neighbourhood at a glance. The List view stays open to everyone, with distances.',
+                )}
+              </PremiumLock>
+              <Button size="sm" onClick={() => setView('liste')}>
+                {tr('Voir la liste', 'See the list')}
+              </Button>
+            </>
+          ) : view === 'carte' ? (
             <>
               <NeighborhoodMap
                 groups={groups}
@@ -168,6 +206,19 @@ export function MapScreen() {
           )}
         </motion.div>
       </AnimatePresence>
+
+      {premium ? (
+        <Switch
+          label={tr('Alertes de nouvelles pièces à ma taille', 'Alerts for new pieces in my sizes')}
+          description={tr('Simulé dans la démo : aucune notification n’est envoyée.', 'Simulated in the demo: no notification is sent.')}
+          checked={alerts}
+          onChange={setAlerts}
+        />
+      ) : (
+        <PremiumLock title={tr('Alertes à ma taille', 'Alerts in my sizes')} from="alertes">
+          {tr('Sois prévenu·e quand une pièce à ta taille arrive près de chez toi.', 'Hear when a piece in your size arrives near you.')}
+        </PremiumLock>
+      )}
 
       <SimulationNote />
 

@@ -8,8 +8,55 @@ import type { DailyOutfitState, PendingConfirmation, PurchaseCandidate, UserSett
 import { createSampleCommunity } from './sampleCommunity'
 import type { CommunityState } from './sampleCommunity'
 
-// Version 5 : quartier de l'utilisateur pour le filtre de distance (un état plus ancien repart des données d'exemple).
-export const STATE_VERSION = 5
+// Version 6 : abonnement simulé, cercle partenaire, jeton bonus, photos simulées (un état plus ancien repart des données d'exemple).
+export const STATE_VERSION = 6
+
+/** Prénom FICTIF de l'utilisateur de la démo. */
+export const DEMO_FIRST_NAME = 'Léa'
+
+/** Photo simulée : la démo n'a ni caméra ni photo réelle (CLAUDE.md, règle 5). */
+export function demoPhotoPath(garmentId: string): string {
+  return `demo/${garmentId}.jpg`
+}
+
+/** Pièces d'exemple FICTIVES ajoutées par « Remplir l'armoire jusqu'au palier » du panneau de démo. */
+export const SAMPLE_SCAN_PIECES: { name: string; category: GarmentCategory; color: string; agreement: Agreement }[] = [
+  { name: 'Pull torsadé crème', category: 'long', color: '#EFE6D2', agreement: 'm' },
+  { name: 'Jupe en jean', category: 'pants', color: '#5B7DB8', agreement: 'f' },
+  { name: 'Débardeur blanc', category: 'tee', color: '#F4F2EC', agreement: 'm' },
+  { name: 'Trench beige', category: 'outerwear', color: '#C9AE84', agreement: 'm' },
+  { name: 'Robe à pois', category: 'dress', color: '#2E3A59', agreement: 'f' },
+  { name: 'Mocassins bordeaux', category: 'shoes', color: '#7A2335', agreement: 'mp' },
+  { name: 'Cardigan vert bouteille', category: 'long', color: '#2F5D46', agreement: 'm' },
+  { name: 'Short en lin', category: 'pants', color: '#D8CBB0', agreement: 'm' },
+  { name: 'T-shirt imprimé', category: 'tee', color: '#E07A5F', agreement: 'm' },
+  { name: 'Parka marine', category: 'outerwear', color: '#1F2C47', agreement: 'f' },
+  { name: 'Robe pull grise', category: 'dress', color: '#8C8C8C', agreement: 'f' },
+  { name: 'Sandales camel', category: 'shoes', color: '#B9804A', agreement: 'fp' },
+  { name: 'Chemise à carreaux', category: 'long', color: '#9C3D3D', agreement: 'f' },
+  { name: 'Pantalon cargo kaki', category: 'pants', color: '#6E6B3F', agreement: 'm' },
+  { name: 'Polo bleu ciel', category: 'tee', color: '#9CC3E6', agreement: 'm' },
+  { name: 'Veste en velours', category: 'outerwear', color: '#7B5B3A', agreement: 'f' },
+  { name: 'Robe longue fleurie', category: 'dress', color: '#D98BA6', agreement: 'f' },
+  { name: 'Baskets noires', category: 'shoes', color: '#22252A', agreement: 'fp' },
+  { name: 'Sweat lilas', category: 'long', color: '#B9A6E0', agreement: 'm' },
+  { name: 'Legging noir', category: 'pants', color: '#1E1F22', agreement: 'm' },
+  { name: 'Body côtelé', category: 'tee', color: '#C46A4F', agreement: 'm' },
+  { name: 'Blouson aviateur', category: 'outerwear', color: '#5A4632', agreement: 'm' },
+  { name: 'Robe chemise kaki', category: 'dress', color: '#7D7A4E', agreement: 'f' },
+  { name: 'Bottes de pluie', category: 'shoes', color: '#3E5C4A', agreement: 'fp' },
+  { name: 'Pull à col roulé noir', category: 'long', color: '#25262A', agreement: 'm' },
+  { name: 'Pantalon à pinces gris', category: 'pants', color: '#7C8088', agreement: 'm' },
+  { name: 'Top satiné', category: 'tee', color: '#E8C7A0', agreement: 'm' },
+  { name: 'Manteau camel', category: 'outerwear', color: '#B38755', agreement: 'm' },
+  { name: 'Robe de soirée bleue', category: 'dress', color: '#2847A0', agreement: 'f' },
+  { name: 'Espadrilles rayées', category: 'shoes', color: '#E9DFC9', agreement: 'fp' },
+  { name: 'Gilet sans manches', category: 'long', color: '#A3A07A', agreement: 'm' },
+  { name: 'Jean flare', category: 'pants', color: '#4C6EA8', agreement: 'm' },
+  { name: 'Chemisier à lavallière', category: 'long', color: '#F0D8DE', agreement: 'm' },
+  { name: 'Bob en toile', category: 'other', color: '#D8C9A7', agreement: 'm' },
+  { name: 'Écharpe en laine', category: 'other', color: '#B5473A', agreement: 'f' },
+]
 
 /** État complet de la démo locale, sérialisé tel quel en JSON. */
 export interface LocalState {
@@ -97,7 +144,8 @@ export function createSampleState(today: IsoDate): LocalState {
     color: g.color,
     size: null,
     brand: null,
-    photoPath: null,
+    // Pièces d'exemple déjà photographiées (photo simulée) : elles comptent dans la jauge de numérisation.
+    photoPath: demoPhotoPath(sampleGarmentId(index)),
     agreement: g.agreement,
     source: 'manual',
     originGarmentId: null,

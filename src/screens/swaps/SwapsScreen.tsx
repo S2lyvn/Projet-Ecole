@@ -1,7 +1,8 @@
-// Onglet Échanges : mes jetons, mes échanges en cours et mes annonces. La Bourse est sur la Carte (accueil).
+// Onglet Cercle : mes jetons (disponibles, bloqués, bonus, réclamations du mois), la Bourse autour de moi,
+// mes échanges en cours et mes annonces. Le code d'établissement partenaire est à un appui.
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { useLang } from '../../app/i18n'
 import { useWardrobe } from '../../app/WardrobeProvider'
 import { ButtonLink } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
@@ -10,9 +11,11 @@ import { ScreenHeader } from '../../components/ScreenHeader'
 import { Segmented } from '../../components/Segmented'
 import { ME, isSwapOpen, swapRole } from '../../domain/swaps'
 import type { SwapListing } from '../../domain/swaps'
-import { balanceOf, heldTokens } from '../../domain/tokens'
-import { plural } from '../../domain/wording'
-import { ItemTile, SwapStatusChip, TokenCoin, tokensLabel } from './parts'
+import { Bourse } from '../map/MapScreen'
+import { ItemTile, SwapStatusChip } from './parts'
+import { TokenWallet } from './TokenWallet'
+
+type View = 'bourse' | 'echanges' | 'annonces'
 
 const LISTING_STATUS_LABELS: Record<SwapListing['status'], string> = {
   open: 'En ligne',
@@ -34,14 +37,12 @@ const ROW_LINK =
 
 export function SwapsScreen() {
   const { data } = useWardrobe()
+  const { tr } = useLang()
   const { swaps: community } = data
   const [params, setParams] = useSearchParams()
-  // Anciennes adresses (?vue=bourse) : la Bourse est maintenant sur la Carte, on retombe sur « En cours ».
-  const view = params.get('vue') === 'annonces' ? 'annonces' : 'echanges'
-  const [info, setInfo] = useState(false)
+  const requested = params.get('vue')
+  const view: View = requested === 'annonces' || requested === 'echanges' ? requested : 'bourse'
 
-  const balance = balanceOf(community.ledger)
-  const held = heldTokens(community.ledger)
   const openSwaps = community.swaps.filter(isSwapOpen).length
   const myOpenListings = community.listings.filter(
     (l) => l.ownerId === ME && (l.status === 'open' || l.status === 'reserved'),
@@ -49,85 +50,35 @@ export function SwapsScreen() {
 
   return (
     <>
-      <ScreenHeader title="Échanges" />
+      <ScreenHeader title={tr('Cercle', 'Circle')} />
 
-      <section aria-label="Mes jetons" className="flex flex-col gap-2 rounded-3xl bg-accent-tint p-4 text-accent-ink">
-        <div className="flex items-center gap-3">
-          {/* Un jeton par pièce donnée : les nouveaux tombent dans la rangée avec un rebond. */}
-          <div className="flex items-center -space-x-2" aria-hidden="true">
-            <AnimatePresence initial={false}>
-              {Array.from({ length: Math.min(balance, 4) }, (_, i) => (
-                <motion.span
-                  key={`coin-${i}`}
-                  initial={{ y: -30, rotate: -90, opacity: 0 }}
-                  animate={{ y: 0, rotate: 0, opacity: 1, transition: { type: 'spring', stiffness: 380, damping: 14 } }}
-                  exit={{ scale: 0, opacity: 0 }}
-                >
-                  <TokenCoin size={34} />
-                </motion.span>
-              ))}
-              {Array.from({ length: Math.min(held, 2) }, (_, i) => (
-                <motion.span key={`held-${i}`} initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
-                  <TokenCoin size={34} muted />
-                </motion.span>
-              ))}
-            </AnimatePresence>
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <motion.span
-              key={balance}
-              initial={{ y: -8, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              className="font-display text-2xl leading-tight font-bold"
-            >
-              {tokensLabel(balance)}
-            </motion.span>
-            {held > 0 && (
-              <span className="text-xs">
-                dont {held} {plural(held, 'bloqué', 'bloqués')} en ce moment
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            aria-expanded={info}
-            aria-controls="token-rule"
-            aria-label="Comment marchent les jetons ?"
-            onClick={() => setInfo((v) => !v)}
-            className="grid size-11 flex-none place-items-center rounded-full text-lg font-bold"
-          >
-            <span aria-hidden="true" className="grid size-7 place-items-center rounded-full border-2 border-current text-sm">
-              i
-            </span>
-          </button>
-        </div>
-        <AnimatePresence initial={false}>
-          {info && (
-            <motion.p
-              id="token-rule"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="m-0 overflow-hidden text-sm leading-snug"
-            >
-              1 habit donné = 1 jeton = 1 habit à réclamer, chez n’importe quel membre, quand tu veux. Pas d’expiration,
-              pas d’achat, pas d’euros.
-            </motion.p>
-          )}
-        </AnimatePresence>
-      </section>
+      <TokenWallet />
 
-      <ButtonLink to="/armoire?filtre=dort" variant="primary" size="lg">
-        Donner une pièce
-      </ButtonLink>
+      <div className="flex gap-2.5">
+        <ButtonLink to="/armoire?filtre=dort" variant="primary" className="min-w-0 flex-[2]">
+          {tr('Donner une pièce', 'Give a piece')}
+        </ButtonLink>
+        <ButtonLink to="/partenaire" className="min-w-0 flex-1 gap-1.5! px-2! text-sm! whitespace-nowrap">
+          <Icon name="key" size={18} />
+          {community.partner ? tr('Mon établissement', 'My school') : tr('J’ai un code', 'I have a code')}
+        </ButtonLink>
+      </div>
+
+      {community.partner && (
+        <p className="m-0 rounded-2xl bg-surface px-3 py-2 text-[13px] text-muted">
+          <strong className="text-ink">{community.partner.name}</strong>
+          {tr(' : les pièces de son cercle privé apparaissent dans la Bourse, avec son étiquette.', ': pieces from its private circle show on the Swap board, with its label.')}
+        </p>
+      )}
 
       <Segmented
-        label="Mes échanges"
+        label={tr('Mon cercle', 'My circle')}
         value={view}
-        onChange={(v) => setParams(v === 'echanges' ? {} : { vue: v }, { replace: true })}
+        onChange={(v) => setParams(v === 'bourse' ? {} : { vue: v }, { replace: true })}
         options={[
-          { value: 'echanges', label: 'En cours', badge: openSwaps },
-          { value: 'annonces', label: 'Mes annonces', badge: myOpenListings },
+          { value: 'bourse', label: tr('Bourse', 'Swap board') },
+          { value: 'echanges', label: tr('Échanges', 'Swaps'), badge: openSwaps },
+          { value: 'annonces', label: tr('Annonces', 'Listings'), badge: myOpenListings },
         ]}
       />
 
@@ -141,7 +92,7 @@ export function SwapsScreen() {
           transition={{ duration: 0.18 }}
           className="flex flex-col gap-4"
         >
-          {view === 'echanges' ? <MySwaps /> : <MyListings />}
+          {view === 'bourse' ? <Bourse /> : view === 'echanges' ? <MySwaps /> : <MyListings />}
         </motion.div>
       </AnimatePresence>
     </>
@@ -161,7 +112,7 @@ function MySwaps() {
   if (sorted.length === 0) {
     return (
       <EmptyState title="Aucun échange">
-        <Link to="/" className="font-bold text-accent-ink underline">
+        <Link to="/echanges" className="font-bold text-accent-ink underline">
           Trouve une pièce près de chez toi
         </Link>
       </EmptyState>

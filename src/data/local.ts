@@ -4,7 +4,7 @@ import { addDays, isIsoDate, toIsoDate } from '../domain/dates'
 import { DORMANCY_THRESHOLDS } from '../domain/dormancy'
 import { applyWear, clearExpiredLaundry, markClean, washNow } from '../domain/laundry'
 import { buildOutfit, outfitGarmentIds } from '../domain/outfit'
-import { NEIGHBORHOOD_NAMES } from '../domain/swaps'
+import { ME, NEIGHBORHOOD_NAMES } from '../domain/swaps'
 import { USAGE_PERIODS } from '../domain/usage'
 import { AGREEMENTS, GARMENT_CATEGORIES, GARMENT_SOURCES, GARMENT_STATUSES, WEAR_SOURCES } from '../domain/types'
 import type { Garment, GarmentStatus, IsoDate, Wear, WearSource } from '../domain/types'
@@ -20,7 +20,11 @@ import type {
 } from './repository'
 import * as swaps from './localSwaps'
 import type { SwapWorld } from './localSwaps'
-import { STATE_VERSION, createSampleState } from './sampleData'
+import { addMonths } from '../domain/dates'
+import { SCAN_MILESTONE } from '../domain/tokens'
+import { countValidPieces } from '../domain/scan'
+import { DEMO_PARTNER_CODES } from './sampleCommunity'
+import { DEMO_FIRST_NAME, SAMPLE_SCAN_PIECES, STATE_VERSION, createSampleState, demoPhotoPath } from './sampleData'
 import type { LocalState } from './sampleData'
 
 export type LocalStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -104,11 +108,28 @@ const SETTINGS_SHAPE: Record<string, Check> = {
 
 const isIdList: Check = (v) => Array.isArray(v) && v.every(isString)
 
+/** Jeton bonus relu : un état incomplet (ex. « usable » sans date) ferait planter l'affichage. */
+function isScanBonus(value: unknown): boolean {
+  if (!isRecord(value) || !isDate(value.creditedOn)) return false
+  if (value.status === 'frozen') return value.reason === 'not_published' || value.reason === 'withdrawn_early'
+  return value.status === 'usable' && isString(value.listingId) && isDate(value.unlockedOn)
+}
+
 /** Contrôle de forme léger de la bourse simulée (listes et compteurs présents). */
 function isCommunity(value: unknown): boolean {
   if (!isRecord(value)) return false
   const lists = ['members', 'listings', 'swaps', 'ledger'].every((k) => Array.isArray(value[k]))
-  return lists && typeof value.neighborhood === 'string' && Number.isInteger(value.clock) && Number.isInteger(value.nextNumber) && isRecord(value.sizes)
+  const plans = typeof value.subscribed === 'boolean' && (value.partner === null || isRecord(value.partner))
+  const bonus = value.scanBonus === null || isScanBonus(value.scanBonus)
+  return (
+    lists &&
+    plans &&
+    bonus &&
+    typeof value.neighborhood === 'string' &&
+    Number.isInteger(value.clock) &&
+    Number.isInteger(value.nextNumber) &&
+    isRecord(value.sizes)
+  )
 }
 
 /** Vérifie tout l'état relu : au moindre doute (champ manquant, date invalide, id orphelin), données d'exemple. */
@@ -139,7 +160,7 @@ function newGarment(id: string, input: NewGarment & { acquiredAt: IsoDate }): Ga
     color: input.color ?? null,
     size: input.size ?? null,
     brand: input.brand ?? null,
-    photoPath: null,
+    photoPath: input.photoPath ?? null,
     agreement: input.agreement,
     source: input.source ?? 'manual',
     originGarmentId: null,
@@ -238,6 +259,12 @@ export function createLocalRepository(
     commit({ ...state, community: next.community, garments: next.garments, ...extra })
   }
 
+  /** Après un ajout de pièce : le simulateur crédite le jeton bonus au palier (une fois par compte). */
+  function withMilestone(next: LocalState): LocalState {
+    const change = swaps.checkScanMilestone({ community: next.community, garments: next.garments, today: next.today })
+    return change.value ? { ...next, community: change.world.community } : next
+  }
+
   function currentOutfit(): DailyOutfitState {
     return state.dailyOutfit.day === state.today ? state.dailyOutfit : freshOutfit(state.today)
   }
@@ -262,7 +289,7 @@ export function createLocalRepository(
       const acquiredAt = input.acquiredAt ?? state.today
       if (!isIsoDate(acquiredAt)) throw new Error(`Date invalide : « ${acquiredAt} »`)
       const garment = newGarment(nextGarmentId(), { ...input, name, acquiredAt })
-      commit({ ...state, garments: [...state.garments, garment], nextGarmentNumber: state.nextGarmentNumber + 1 })
+      commit(withMilestone({ ...state, garments: [...state.garments, garment], nextGarmentNumber: state.nextGarmentNumber + 1 }))
       return structuredClone(garment)
     },
 
@@ -330,12 +357,14 @@ export function createLocalRepository(
         source: 'purchase',
         acquiredAt: purchase.detectedAt,
       })
-      commit({
-        ...state,
-        garments: [...state.garments, garment],
-        purchases: state.purchases.filter((p) => p.id !== id),
-        nextGarmentNumber: state.nextGarmentNumber + 1,
-      })
+      commit(
+        withMilestone({
+          ...state,
+          garments: [...state.garments, garment],
+          purchases: state.purchases.filter((p) => p.id !== id),
+          nextGarmentNumber: state.nextGarmentNumber + 1,
+        }),
+      )
       return structuredClone(garment)
     },
 
@@ -364,33 +393,47 @@ export function createLocalRepository(
     },
 
     async advanceDay() {
-      const today = state.today
-      // Pièces de la tenue validée, figées par saveDailyOutfit (outfitIds() du prototype), pièces actives seulement.
-      const validated = currentOutfit().status === 'validated' ? (state.validatedGarmentIds ?? []) : []
-      const outfitIds = validated.filter((id) => findGarment(id).status === 'active')
+      return advanceOneDay()
+    },
 
+    async advanceMonth() {
+      const target = addMonths(`${state.today.slice(0, 7)}-01`, 1)
+      while (state.today < target) advanceOneDay()
+      return state.today
+    },
+
+    async setSubscribed(subscribed) {
+      commitWorld(swaps.setSubscribed(world(), subscribed))
+    },
+
+    async fillWardrobeToMilestone() {
+      let added = 0
       let next = state
-      // (a) Attente non confirmée : on considère que les pièces ont bien été portées à leur date.
-      if (next.pending !== null) {
-        next = { ...applyWears(next, next.pending.garmentIds, next.pending.wornOn, 'outfit_confirmed'), pending: null }
+      for (const piece of SAMPLE_SCAN_PIECES) {
+        if (countValidPieces(next.garments) >= SCAN_MILESTONE) break
+        const id = `g${String(next.nextGarmentNumber).padStart(2, '0')}`
+        const garment = newGarment(id, { ...piece, photoPath: demoPhotoPath(id), acquiredAt: next.today })
+        next = { ...next, garments: [...next.garments, garment], nextGarmentNumber: next.nextGarmentNumber + 1 }
+        added += 1
       }
-      // (b) Tenue validée : le miroir l'enregistre seul, sinon elle attend la confirmation de demain.
-      if (outfitIds.length > 0) {
-        next = next.settings.mirrorMode
-          ? applyWears(next, outfitIds, today, 'mirror')
-          : { ...next, pending: { wornOn: today, garmentIds: outfitIds } }
-      }
-      // (c), (d), (e) Jour suivant, lavages expirés nettoyés, nouvelle tenue à proposer.
-      const tomorrow = addDays(today, 1)
-      next = cleanLaundry({ ...next, today: tomorrow, dailyOutfit: freshOutfit(tomorrow), validatedGarmentIds: null })
-      // Bourse : nouvelle journée, réservations de plus de 72 h sans rendez-vous annulées.
-      const expired = swaps.expireReservations({
-        community: { ...next.community, clock: 0 },
-        garments: next.garments,
-        today: tomorrow,
-      })
-      commit({ ...next, community: expired.community, garments: expired.garments })
-      return tomorrow
+      commit(withMilestone(next))
+      return added
+    },
+
+    async expireReservation() {
+      const change = swaps.expireMyOldestReservation(world())
+      commitWorld(change.world)
+      return structuredClone(change.value)
+    },
+
+    async joinPartnerCircle(code) {
+      const change = swaps.joinPartnerCircle(world(), code)
+      commitWorld(change.world)
+      return structuredClone(change.value)
+    },
+
+    async leavePartnerCircle() {
+      commitWorld(swaps.leavePartnerCircle(world()))
     },
 
     async reset() {
@@ -404,8 +447,30 @@ export function createLocalRepository(
     },
 
     async getSwapState() {
-      const { members, listings, swaps: list, ledger, sizes, city, neighborhood, isAdult, rulesAccepted } = state.community
-      return structuredClone({ members, listings, swaps: list, ledger, sizes, city, neighborhood, isAdult, rulesAccepted })
+      const c = state.community
+      // Les annonces du cercle de l'établissement ne sont visibles que de ses membres.
+      const partnerName = c.partner?.name ?? null
+      const hidden = new Set(DEMO_PARTNER_CODES.map((p) => p.name).filter((n) => n !== partnerName))
+      // Restent visibles : mes propres annonces et celles de mes échanges (même après avoir quitté le cercle).
+      const mine = new Set(c.swaps.filter((s) => s.giverId === ME || s.receiverId === ME).map((s) => s.listingId))
+      const listings = c.listings.filter(
+        (l) => l.circle === null || !hidden.has(l.circle) || l.ownerId === ME || mine.has(l.id),
+      )
+      return structuredClone({
+        members: c.members,
+        listings,
+        swaps: c.swaps,
+        ledger: c.ledger,
+        sizes: c.sizes,
+        city: c.city,
+        neighborhood: c.neighborhood,
+        isAdult: c.isAdult,
+        rulesAccepted: c.rulesAccepted,
+        myName: DEMO_FIRST_NAME,
+        subscribed: c.subscribed,
+        partner: c.partner,
+        scanBonus: c.scanBonus,
+      })
     },
 
     async setMyNeighborhood(neighborhood) {
@@ -464,4 +529,37 @@ export function createLocalRepository(
       return structuredClone(change.value)
     },
   }
+
+  function advanceOneDay(): IsoDate {
+    {
+      const today = state.today
+      // Pièces de la tenue validée, figées par saveDailyOutfit (outfitIds() du prototype), pièces actives seulement.
+      const validated = currentOutfit().status === 'validated' ? (state.validatedGarmentIds ?? []) : []
+      const outfitIds = validated.filter((id) => findGarment(id).status === 'active')
+
+      let next = state
+      // (a) Attente non confirmée : on considère que les pièces ont bien été portées à leur date.
+      if (next.pending !== null) {
+        next = { ...applyWears(next, next.pending.garmentIds, next.pending.wornOn, 'outfit_confirmed'), pending: null }
+      }
+      // (b) Tenue validée : le miroir l'enregistre seul, sinon elle attend la confirmation de demain.
+      if (outfitIds.length > 0) {
+        next = next.settings.mirrorMode
+          ? applyWears(next, outfitIds, today, 'mirror')
+          : { ...next, pending: { wornOn: today, garmentIds: outfitIds } }
+      }
+      // (c), (d), (e) Jour suivant, lavages expirés nettoyés, nouvelle tenue à proposer.
+      const tomorrow = addDays(today, 1)
+      next = cleanLaundry({ ...next, today: tomorrow, dailyOutfit: freshOutfit(tomorrow), validatedGarmentIds: null })
+      // Bourse : nouvelle journée, réservations de plus de 72 h sans rendez-vous annulées.
+      const expired = swaps.expireReservations({
+        community: { ...next.community, clock: 0 },
+        garments: next.garments,
+        today: tomorrow,
+      })
+      commit({ ...next, community: expired.community, garments: expired.garments })
+      return tomorrow
+    }
+  }
+
 }

@@ -1,13 +1,23 @@
 // Repères de navigation partagés : écrans secondaires (sans barre d'onglets) et ordre des onglets.
 
-const SECONDARY_PREFIXES = ['/confirmer', '/achats', '/vendre/', '/echanges/annonce/', '/echanges/proposer/', '/echanges/echange/']
+const SECONDARY_PREFIXES = [
+  '/confirmer',
+  '/achats',
+  '/vendre/',
+  '/echanges/annonce/',
+  '/echanges/proposer/',
+  '/echanges/echange/',
+  '/abonnement',
+  '/partenaire',
+  '/bienvenue',
+]
 
 /** Écran secondaire : il s'empile au-dessus des onglets, sans barre d'onglets. */
 export function isSecondaryPath(path: string): boolean {
   return SECONDARY_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix))
 }
 
-const TAB_ORDER = ['/', '/echanges', '/armoire', '/looks']
+const TAB_ORDER = ['/', '/armoire', '/scanner', '/looks', '/echanges']
 
 /** Position de l'onglet dans la barre (pour le sens du glissement), -1 pour un écran secondaire. */
 export function tabPosition(path: string): number {

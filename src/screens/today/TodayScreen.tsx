@@ -2,7 +2,10 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLongDate } from '../../app/format'
+import { useLang } from '../../app/i18n'
+import { useMembership } from '../../app/membership'
 import { useActiveGarments, useWardrobe } from '../../app/WardrobeProvider'
+import { PremiumLock } from '../../components/PremiumLock'
 import { Banner } from '../../components/Banner'
 import { Button, ButtonLink, buttonClasses } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -33,6 +36,9 @@ export function TodayScreen() {
   const garments = useActiveGarments()
   const { showToast } = useToast()
   const { today, dailyOutfit, pending, settings } = data
+  // Sans abonnement : 1 proposition par jour (aperçu) ; le reste de Looks est réservé à l'abonnement.
+  const { premium } = useMembership()
+  const { tr } = useLang()
 
   const outfit = useMemo(
     () => buildOutfit(garments, today, dailyOutfit.orphanId),
@@ -180,13 +186,23 @@ export function TodayScreen() {
             Je porte cette tenue
           </Button>
           <div className="flex gap-2.5">
-            <Button data-fk="other" className="min-w-0 flex-1 px-2!" onClick={otherOutfit}>
-              Autre proposition
-            </Button>
+            {premium && (
+              <Button data-fk="other" className="min-w-0 flex-1 px-2!" onClick={otherOutfit}>
+                Autre proposition
+              </Button>
+            )}
             <Button className="min-w-0 flex-1 px-2!" onClick={() => void save({ status: 'dismissed' }, 'undismiss')}>
               Pas aujourd’hui
             </Button>
           </div>
+          {!premium && (
+            <PremiumLock title={tr('Ta proposition du jour', 'Your idea of the day')} from="looks">
+              {tr(
+                'Sans abonnement, Looks te fait 1 proposition par jour. Avec, autant que tu veux, et bientôt le conseil selon la météo.',
+                'Without a subscription, Looks gives you 1 idea a day. With it, as many as you like, and soon weather-based advice.',
+              )}
+            </PremiumLock>
+          )}
         </motion.div>
       )}
       </AnimatePresence>

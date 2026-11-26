@@ -12,6 +12,11 @@ import { Icon } from '../components/Icon'
 import { useToast } from '../components/Toast'
 import { buildOutfit, outfitGarmentIds } from '../domain/outfit'
 import { plural } from '../domain/wording'
+import { useLang } from '../app/i18n'
+import { setOnboarded } from '../app/onboarding'
+import { track } from '../app/track'
+import { DEMO_PARTNER } from '../data/sampleCommunity'
+import { SCAN_MILESTONE } from '../domain/tokens'
 import { demoHint } from './hint'
 
 /** Même seuil que le préfixe lg: de Tailwind. */
@@ -170,6 +175,84 @@ function DemoContent({ titleId, onClose }: { titleId: string; onClose?: () => vo
       }
     })
 
+  // Business model du 26 novembre 2026 : abonnement, mois, palier de numérisation, partenaire, expiration.
+  const { lang, setLang } = useLang()
+  const community = data.swaps
+  const toggleSubscribed = () =>
+    guarded(async () => {
+      if (!demo) return
+      const subscribed = !community.subscribed
+      await run(() => demo.setSubscribed(subscribed))
+      showToast(subscribed ? 'Abonnement simulé activé : plus de plafond mensuel.' : 'Abonnement simulé désactivé.')
+    })
+
+  const advanceMonth = () =>
+    guarded(async () => {
+      if (!demo) return
+      if (isSecondaryPath(pathname)) goHome()
+      const next = await run(() => demo.advanceMonth())
+      onClose?.()
+      showToast(`${formatLongDate(next)} : la réclamation du mois est renouvelée.`)
+    })
+
+  const fillWardrobe = () =>
+    guarded(async () => {
+      if (!demo) return
+      const hadBonus = community.scanBonus !== null
+      const added = await run(() => demo.fillWardrobeToMilestone())
+      const bonus = (await run((r) => r.getSwapState())).scanBonus
+      onClose?.()
+      if (!hadBonus && bonus !== null) {
+        track('scan_milestone_reached')
+        const state =
+          bonus.status === 'usable' ? 'déjà utilisable (une pièce est en ligne)' : 'gelé jusqu’à ta première pièce publiée'
+        showToast(`${added} ${plural(added, 'pièce ajoutée', 'pièces ajoutées')} : 1 jeton bonus, ${state}.`)
+      } else {
+        showToast(added > 0 ? `${added} ${plural(added, 'pièce ajoutée', 'pièces ajoutées')}.` : `Déjà ${SCAN_MILESTONE} pièces ou plus.`)
+      }
+    })
+
+  const enterPartnerCode = () =>
+    guarded(async () => {
+      if (community.partner) {
+        if (!demo) return
+        try {
+          await run(() => demo.leavePartnerCircle())
+          showToast('Cercle partenaire quitté.')
+        } catch (e) {
+          showToast(e instanceof Error ? e.message : 'Impossible pour le moment.')
+        }
+        return
+      }
+      const partner = await run((r) => r.joinPartnerCircle(DEMO_PARTNER.code))
+      track('partner_code_entered', { result: 'ok', from: 'demo' })
+      onClose?.()
+      showToast(`Code ${partner.code} : bienvenue dans le cercle de ${partner.name} !`)
+    })
+
+  const expireReservation = () =>
+    guarded(async () => {
+      if (!demo) return
+      try {
+        await run(() => demo.expireReservation())
+        onClose?.()
+        showToast('Réservation expirée (72 h sans rendez-vous) : jeton et réclamation rendus.')
+      } catch (e) {
+        showToast(e instanceof Error ? e.message : 'Impossible pour le moment.')
+      }
+    })
+
+  const openDashboard = () => {
+    onClose?.()
+    navigate('/partenaire/tableau-de-bord')
+  }
+
+  const replayWelcome = () => {
+    setOnboarded(false)
+    onClose?.()
+    navigate('/bienvenue')
+  }
+
   const toggleMirror = () =>
     guarded(async () => {
       const mirrorMode = !settings.mirrorMode
@@ -183,6 +266,8 @@ function DemoContent({ titleId, onClose }: { titleId: string; onClose?: () => vo
   const mirrorNoteId = `${ids}-mirror-note`
   const nextId = `${ids}-next`
   const swapId = `${ids}-swap`
+  const modelId = `${ids}-model`
+  const subscribedId = `${ids}-subscribed`
 
   return (
     <>
@@ -262,7 +347,79 @@ function DemoContent({ titleId, onClose }: { titleId: string; onClose?: () => vo
         <p className={SMALL_CLASSES}>
           {myOpenListings > 0
             ? 'Joue l’autre côté de l’échange : un membre fictif réserve ta pièce et te propose un rendez-vous.'
-            : 'Propose d’abord une pièce à l’échange (bouton Échanger dans À sortir ou le Dressing).'}
+            : 'Propose d’abord une pièce à l’échange (« Donner à la communauté » dans l’Armoire).'}
+        </p>
+        <Button fullWidth onClick={() => void expireReservation()}>
+          Faire expirer ma réservation
+        </Button>
+      </section>
+
+      <section className={BLOCK_CLASSES} aria-labelledby={modelId}>
+        <h3 id={modelId} className={BLOCK_TITLE_CLASSES}>
+          Modèle du 26 novembre
+        </h3>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={community.subscribed}
+          aria-labelledby={subscribedId}
+          onClick={() => void toggleSubscribed()}
+          className="flex min-h-12 w-full items-center justify-between gap-3 pr-1 text-left text-[15px] font-medium text-ink"
+        >
+          <span id={subscribedId}>Abonné·e (simulé, sans paiement)</span>
+          <span
+            aria-hidden="true"
+            className={[
+              'relative h-7 w-12 flex-none rounded-full motion-safe:transition-colors',
+              community.subscribed ? 'bg-accent' : 'bg-outline',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'absolute top-[3px] left-[3px] size-[22px] rounded-full bg-surface motion-safe:transition-transform',
+                community.subscribed ? 'translate-x-5' : '',
+              ].join(' ')}
+            />
+          </span>
+        </button>
+        <div className="flex flex-wrap gap-2">
+          <Button fullWidth={false} className="flex-[1_1_auto]" onClick={() => void advanceMonth()}>
+            Avancer d’un mois
+          </Button>
+          <Button fullWidth={false} className="flex-[1_1_auto]" onClick={() => void fillWardrobe()}>
+            Armoire à {SCAN_MILESTONE} pièces
+          </Button>
+        </div>
+        <Button fullWidth onClick={() => void enterPartnerCode()}>
+          {community.partner ? 'Quitter le cercle partenaire' : `Saisir le code ${DEMO_PARTNER.code}`}
+        </Button>
+        <Button fullWidth onClick={openDashboard}>
+          Tableau de bord RSE (référent)
+        </Button>
+        <Button fullWidth onClick={replayWelcome}>
+          Revoir l’accueil guidé
+        </Button>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[15px] font-medium">Langue / Language</span>
+          <div className="flex gap-1.5">
+            {(['fr', 'en'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={lang === l}
+                onClick={() => setLang(l)}
+                className={[
+                  'min-h-11 min-w-11 rounded-full border px-3 text-sm font-bold uppercase',
+                  lang === l ? 'border-accent bg-accent text-on-accent' : 'border-outline text-ink',
+                ].join(' ')}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className={SMALL_CLASSES}>
+          Aucun paiement, aucun achat de jetons. Le code et l’établissement sont des exemples.
         </p>
       </section>
 

@@ -3,7 +3,13 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useDormant } from '../../app/dormantValue'
+import { useLang } from '../../app/i18n'
+import { useMembership } from '../../app/membership'
 import { useActiveGarments, useWardrobe } from '../../app/WardrobeProvider'
+import { ScanGauge } from '../../components/ScanGauge'
+import { tokenCostOf } from '../../domain/tokens'
+import { TokenCoin } from '../swaps/parts'
 import { Banner } from '../../components/Banner'
 import { Chip, GarmentStateChip } from '../../components/Chip'
 import { listedGarmentIds } from '../../domain/swaps'
@@ -42,6 +48,9 @@ const PERIOD_OPTIONS: { value: UsagePeriod; label: string }[] = [
 export function WardrobeScreen() {
   const { data, run } = useWardrobe()
   const garments = useActiveGarments()
+  const { scan } = useMembership()
+  const dormant = useDormant()
+  const { tr, lang } = useLang()
   const [params, setParams] = useSearchParams()
   // Le filtre vit dans l'adresse (?filtre=dort) : « Donner une pièce » et les anciens liens y arrivent directement.
   const filter: Filter = FILTERS.find((f) => f.value === params.get('filtre'))?.value ?? 'all'
@@ -113,6 +122,28 @@ export function WardrobeScreen() {
         </div>
       </section>
 
+      <ScanGauge scan={scan} compact link />
+
+      {dormant.value > 0 && (
+        <button
+          type="button"
+          onClick={() => setFilter('dort')}
+          className="flex min-h-12 items-center gap-3 rounded-3xl bg-sun px-4 py-2.5 text-left text-on-sun shadow-[var(--shadow-sun)]"
+        >
+          <TokenCoin size={30} />
+          <span className="flex min-w-0 flex-col">
+            <strong className="font-display text-[15px] leading-tight">
+              {lang === 'en'
+                ? `Your sleeping wardrobe is worth ${dormant.value} ${dormant.value === 1 ? 'token' : 'tokens'}`
+                : `Ton armoire dormante vaut ${dormant.value} ${dormant.value > 1 ? 'jetons' : 'jeton'}`}
+            </strong>
+            <span className="text-[12px]">
+              {tr('Valeur potentielle : un jeton se gagne à la remise.', 'Potential value: a token is earned at handover.')}
+            </span>
+          </span>
+        </button>
+      )}
+
       {purchases > 0 && (
         <Banner to="/achats">
           {purchases} {plural(purchases, 'achat détecté', 'achats détectés')}, à confirmer
@@ -179,6 +210,9 @@ export function WardrobeScreen() {
               >
                 <GarmentTile garment={g} size="grid" washed={isInLaundry(g, data.today)} />
                 <span className="block w-full truncate text-[13px] font-medium">{g.name}</span>
+                <span aria-hidden="true" className="text-[11px] text-muted">
+                  {lang === 'en' ? `Worth ${tokenCostOf(g)} token` : `Vaut ${tokenCostOf(g)} jeton`}
+                </span>
                 {/* À 360 px, « Dort · 14 mois » peut dépasser la colonne : la puce passe alors à la ligne. */}
                 <span className="flex max-w-full [&>span]:max-w-full [&>span]:whitespace-normal">
                   {listedIds.has(g.id) ? (

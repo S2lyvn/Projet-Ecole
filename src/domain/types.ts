@@ -22,7 +22,8 @@ export type WearSource = (typeof WEAR_SOURCES)[number]
 export const ITEM_CONDITIONS = ['new_with_tag', 'very_good', 'good', 'fair'] as const
 export type ItemCondition = (typeof ITEM_CONDITIONS)[number]
 
-export const LEDGER_REASONS = ['hold', 'release', 'spend', 'earn', 'bonus', 'adjustment'] as const
+/** scan_milestone : jeton bonus de numérisation, une fois par compte (seule exception à « gagné à la remise »). */
+export const LEDGER_REASONS = ['hold', 'release', 'spend', 'earn', 'bonus', 'adjustment', 'scan_milestone'] as const
 export type LedgerReason = (typeof LEDGER_REASONS)[number]
 
 /**

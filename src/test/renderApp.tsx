@@ -9,8 +9,15 @@ import { createLocalRepository } from '../data/local'
 
 export const TEST_TODAY = '2026-10-27'
 
-export function renderApp(path = '/') {
+export interface RenderOptions {
+  /** Abonnement simulé actif dès le départ (Looks complet, Carte, pas de plafond mensuel). */
+  subscribed?: boolean
+}
+
+export function renderApp(path = '/', options: RenderOptions = {}) {
   const repository = createLocalRepository({ storage: null, startDate: TEST_TODAY })
+  // Le simulateur écrit de façon synchrone : l'état est prêt avant le premier chargement des écrans.
+  if (options.subscribed) void repository.setSubscribed(true)
   const user = userEvent.setup()
   const utils = render(
     <MemoryRouter initialEntries={[path]}>

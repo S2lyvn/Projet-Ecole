@@ -29,6 +29,12 @@ const PATHS = {
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   play: '<path d="M8 5v14l11-7z"/>',
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/>',
+  home: '<path d="M4 11.500 12 4l8 7.500V20a1 1 0 0 1-1 1h-4.500v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
+  lock: '<rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>',
+  snow: '<path d="M12 3v18M4.200 7.500l15.600 9M4.200 16.500l15.600-9"/><path d="M9.500 4.500 12 6l2.500-1.500M9.500 19.500 12 18l2.500 1.500"/>',
+  gift: '<rect x="4" y="9" width="16" height="11" rx="1.500"/><path d="M3 9h18M12 9v11M12 9c-1.500-3.500-5.500-4-5.500-1.500S10 9 12 9zM12 9c1.500-3.500 5.500-4 5.500-1.500S14 9 12 9z"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16.500 6.500l2.500 2.500M14 9l2 2"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
 } as const
 
 export type IconName = keyof typeof PATHS

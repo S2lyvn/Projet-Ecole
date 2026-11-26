@@ -2,7 +2,9 @@
 // Aucun de ces membres n'existe. Les lieux de rendez-vous sont des lieux publics réels de Clermont-Ferrand.
 import { ME, handoverCodeFor } from '../domain/swaps'
 import { TOKENS_PER_GARMENT } from '../domain/tokens'
+import type { PartnerCircle } from '../domain/partner'
 import type { ListingItem, Member, MySizes, Swap, SwapListing } from '../domain/swaps'
+import type { ScanBonus } from '../domain/tokens'
 import type { IsoDate, IsoDateTime, ItemCondition, LedgerEntry } from '../domain/types'
 
 export const DEMO_CITY = 'Clermont-Ferrand'
@@ -11,6 +13,18 @@ export const DEMO_NEIGHBORHOOD = 'Saint-Jacques'
 export const DEMO_SIZES: MySizes = { top: 'M', bottom: '38', shoes: '39' }
 /** Cercle privé d'exemple (docs/03 : premier test sur le campus). */
 export const DEMO_CIRCLE = 'Promo CSB (exemple)'
+
+/**
+ * Établissement partenaire FICTIF et son code d'accès d'exemple (business model du 26 novembre 2026).
+ * Le vrai contrôle des codes se fera côté serveur.
+ */
+export const DEMO_PARTNER: Omit<PartnerCircle, 'joinedOn'> = {
+  code: 'CAMPUS-DEMO',
+  name: 'Campus d’exemple',
+  size: 'medium',
+  exchangePoint: 'Point d’échange de l’établissement (exemple), hall d’accueil',
+}
+export const DEMO_PARTNER_CODES: readonly Omit<PartnerCircle, 'joinedOn'>[] = [DEMO_PARTNER]
 
 /** Partie « communauté » de l'état local. */
 export interface CommunityState {
@@ -24,6 +38,12 @@ export interface CommunityState {
   neighborhood: string
   isAdult: boolean
   rulesAccepted: boolean
+  /** Abonnement SIMULÉ (aucun paiement) : lève le plafond mensuel, ne donne aucun jeton. */
+  subscribed: boolean
+  /** Cercle de l'établissement partenaire rejoint avec un code, ou null. */
+  partner: PartnerCircle | null
+  /** Jeton bonus de numérisation, ou null tant que le palier n'est pas atteint. */
+  scanBonus: ScanBonus | null
   /** Horloge simulée (minutes écoulées dans la journée) et compteur d'ids, pour rester déterministe. */
   clock: number
   nextNumber: number
@@ -121,6 +141,23 @@ const SAMPLE_LISTINGS: SampleListing[] = [
     circle: DEMO_CIRCLE,
     age: 2,
   },
+  // Visibles seulement dans le cercle de l'établissement partenaire (après saisie du code).
+  {
+    ownerId: 'm2',
+    item: { name: 'Blazer bleu marine', category: 'outerwear', color: '#24345C', size: 'M', brand: null, agreement: 'm' },
+    condition: 'very_good',
+    note: 'Parfait pour les oraux.',
+    circle: DEMO_PARTNER.name,
+    age: 1,
+  },
+  {
+    ownerId: 'm6',
+    item: { name: 'Chemise oxford blanche', category: 'long', color: '#F1EFE8', size: 'M', brand: null, agreement: 'f' },
+    condition: 'good',
+    note: null,
+    circle: DEMO_PARTNER.name,
+    age: 3,
+  },
 ]
 
 /** Horodatage simulé : le jour à 9 h (UTC) + des minutes. */
@@ -188,6 +225,9 @@ export function createSampleCommunity(today: IsoDate): CommunityState {
     neighborhood: DEMO_NEIGHBORHOOD,
     isAdult: true,
     rulesAccepted: false,
+    subscribed: false,
+    partner: null,
+    scanBonus: null,
     clock: 0,
     nextNumber: 1,
   }

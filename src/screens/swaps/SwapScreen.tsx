@@ -113,6 +113,7 @@ export function SwapScreen() {
           <motion.div key="meeting" layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
             <MeetingForm
               busy={busy}
+              circle={listing.circle}
               expiresOn={swap.expiresAt.slice(0, 10)}
               onSubmit={(place, slot) =>
                 act(() => run((r) => r.scheduleSwap(swap.id, place, slot)), 'Rendez-vous proposé.')
@@ -206,14 +207,22 @@ function Stepper({ current }: { current: number }) {
 
 function MeetingForm({
   busy,
+  circle,
   expiresOn,
   onSubmit,
 }: {
   busy: boolean
+  /** Cercle de l'annonce : le point d'échange de l'établissement n'est proposé que pour ses propres annonces. */
+  circle: string | null
   expiresOn: string
   onSubmit: (place: string, slot: string) => void
 }) {
-  const [place, setPlace] = useState<string>(MEETING_PLACES[0])
+  // Annonce du cercle d'un établissement partenaire : son point d'échange physique est le lieu suggéré.
+  // Pour une annonce de la ville, l'autre membre n'a peut-être pas accès au bâtiment : lieux publics seulement.
+  const member = useWardrobe().data.swaps.partner
+  const partner = member && circle === member.name ? member : null
+  const places: string[] = partner ? [partner.exchangePoint, ...MEETING_PLACES] : [...MEETING_PLACES]
+  const [place, setPlace] = useState<string>(places[0])
   const [slot, setSlot] = useState<string>(MEETING_SLOTS[1])
   return (
     <Card className="gap-3!">
@@ -222,8 +231,8 @@ function MeetingForm({
         Sans rendez-vous, la réservation sera annulée {formatWeekday(expiresOn)} (72 h).
       </p>
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1.5 text-[13px] font-bold">Lieu public</legend>
-        {MEETING_PLACES.map((p) => (
+        <legend className="mb-1.5 text-[13px] font-bold">{partner ? 'Lieu de rendez-vous' : 'Lieu public'}</legend>
+        {places.map((p) => (
           <label
             key={p}
             className={[
@@ -232,7 +241,10 @@ function MeetingForm({
             ].join(' ')}
           >
             <input type="radio" name="place" checked={place === p} onChange={() => setPlace(p)} className="size-5 accent-accent" />
-            {p}
+            <span className="flex flex-col">
+              {p}
+              {partner && p === partner.exchangePoint && <span className="text-xs font-bold text-accent-ink">Suggéré par ton établissement</span>}
+            </span>
           </label>
         ))}
       </fieldset>
