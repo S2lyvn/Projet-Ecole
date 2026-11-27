@@ -151,4 +151,4 @@ Points d'entrée : bouton « Échanger » sur une pièce dormante (À sortir) ou
 5. Avis après échange.
 6. Profil public d'un membre.
 7. Règles de la communauté (affichées une fois).
-8. Accueil guidé au premier lancement (`/bienvenue`) : la règle des jetons, la jauge de numérisation avec le jeton bonus, puis le code de l'établissement. Vu une fois par appareil ; « Revoir l'accueil guidé » dans le panneau de démo.
+8. Accueil guidé au premier lancement (`/bienvenue`) : la règle des jetons, la jauge de numérisation avec le jeton bonus, Looks (une tenue chaque jour autour d'une pièce oubliée), puis le code de l'établissement. Vu une fois par appareil ; « Revoir l'accueil guidé » dans le panneau de démo (visible avec `?presentation` dans l'adresse).

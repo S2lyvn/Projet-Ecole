@@ -18,6 +18,11 @@ describe('accueil guidé', () => {
     expect(screen.getByRole('progressbar', { name: 'Pièces scannées' })).toHaveAttribute('aria-valuenow', '17')
 
     await user.click(screen.getByRole('button', { name: 'Suivant' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ressors tes pièces oubliées' })).toBeInTheDocument()
+    expect(screen.getByText(/tenue construite autour d’une pièce que tu ne portes plus/)).toBeInTheDocument()
+    expect(screen.getByText('Étape 3 sur 4')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Suivant' }))
     await screen.findByRole('heading', { level: 1, name: /Ton école ou ton entreprise t’a donné un code/ })
     await user.type(screen.getByLabelText('Code de l’établissement'), 'nimporte')
     await user.click(screen.getByRole('button', { name: 'Valider le code' }))

@@ -1,5 +1,6 @@
 // Accueil guidé au premier lancement (recommandé par les tests « clientes » du 26 novembre 2026) :
-// 1. la règle des jetons, 2. la jauge de numérisation et le jeton bonus, 3. le code de l'école ou de l'entreprise.
+// 1. la règle des jetons, 2. la jauge de numérisation et le jeton bonus, 3. Looks (tenue autour d'une pièce oubliée),
+// 4. le code de l'école ou de l'entreprise.
 import { AnimatePresence, motion } from 'motion/react'
 import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -17,7 +18,9 @@ import { DEMO_PARTNER } from '../../data/sampleCommunity'
 import { BONUS_REFREEZE_DAYS, FREE_CLAIMS_PER_MONTH, SCAN_MILESTONE } from '../../domain/tokens'
 import { TokenCoin } from '../swaps/parts'
 
-const STEPS = 3
+const STEPS = 4
+/** Étape du code d'établissement (la dernière). */
+const CODE_STEP = STEPS - 1
 
 export function WelcomeScreen() {
   const { tr, lang, setLang } = useLang()
@@ -60,6 +63,7 @@ export function WelcomeScreen() {
   const titles = [
     tr('Échange tes pépites, sans argent', 'Swap your gems, no money involved'),
     tr('Scanne ton armoire, gagne un jeton', 'Scan your wardrobe, earn a token'),
+    tr('Ressors tes pièces oubliées', 'Bring your forgotten pieces back'),
     tr('Ton école ou ton entreprise t’a donné un code ?', 'Did your school or company give you a code?'),
   ]
 
@@ -146,7 +150,41 @@ export function WelcomeScreen() {
             </>
           )}
 
-          {step === 2 &&
+          {step === 2 && (
+            <>
+              <div aria-hidden="true" className="flex items-end justify-center gap-3 py-4">
+                <span className="grid size-16 place-items-center rounded-[20px] bg-t1">
+                  <GarmentGlyph garment={{ name: 'Pull', category: 'long', color: '#8FA7C9' }} size={44} />
+                </span>
+                <span className="relative grid size-24 place-items-center rounded-[26px] bg-t0 ring-2 ring-accent">
+                  <GarmentGlyph garment={{ name: 'Robe', category: 'dress', color: '#B98AC9' }} size={64} />
+                  <span className="absolute -top-3 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent">
+                    {tr('Oubliée', 'Forgotten')}
+                  </span>
+                </span>
+                <span className="grid size-16 place-items-center rounded-[20px] bg-t2">
+                  <GarmentGlyph garment={{ name: 'Baskets', category: 'shoes', color: '#F2EDE4' }} size={44} />
+                </span>
+              </div>
+              <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-[15px] leading-snug">
+                <li>
+                  {tr(
+                    'Chaque jour, Looks te propose une tenue construite autour d’une pièce que tu ne portes plus.',
+                    'Every day, Looks suggests an outfit built around a piece you no longer wear.',
+                  )}
+                </li>
+                <li>{tr('Tu la portes ? Un geste suffit pour le noter.', 'Wearing it? One tap records it.')}</li>
+                <li>
+                  {tr(
+                    'Gratuit : 1 proposition par jour. Avec l’abonnement : Looks complet, selon ton armoire et la météo.',
+                    'Free: 1 suggestion a day. With the subscription: full Looks, based on your wardrobe and the weather.',
+                  )}
+                </li>
+              </ul>
+            </>
+          )}
+
+          {step === CODE_STEP &&
             (partner ? (
               <div role="status" className="flex flex-col items-start gap-2 rounded-3xl bg-accent-tint p-4 text-accent-ink">
                 <Butterfly height={40} />
