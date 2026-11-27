@@ -1,0 +1,56 @@
+<!-- accueil-v2 : haut de page (étiquette, surlignage, bouton unique, 3 étapes) et typographie.
+     À coller dans le code d'en-tête de la page Vitrine, après le bloc de la charte. -->
+<style id="accueil-v2">
+[id^="headline-"], [id^="headline-"] * { font-weight: 800 !important; letter-spacing: -0.02em; text-wrap: balance; }
+[id^="text-"] p { line-height: 1.5 !important; text-wrap: pretty; }
+
+/* Étiquette au-dessus du titre */
+#headline-ba40bfa0 p::before { content: "L’échange de vêtements · bientôt"; display: block; position: static !important; width: fit-content; height: auto !important; background: #F7D4DC; color: #3D1A3A; border-radius: 99px; padding: 6px 14px; margin-bottom: 16px; font: 700 13px/1.3 'Lato', system-ui, sans-serif; letter-spacing: 0; }
+#headline-ba40bfa0, #headline-ba40bfa0 p, #text-dc253c84, #text-dc253c84 p { text-align: left !important; }
+#headline-ba40bfa0 p { font-size: clamp(42px, 5vw, 62px) !important; line-height: 1.08 !important; }
+#headline-ba40bfa0 mark { background: #FFC83D; color: inherit !important; padding: 0 10px; border-radius: 4px; }
+
+/* Un seul gros bouton : le quiz. L'appli devient un lien. */
+#row-139d51bf { display: grid !important; grid-template-columns: minmax(0, 420px) !important; }
+#row-139d51bf > div { grid-column: 1 !important; grid-row: auto !important; width: 100% !important; max-width: 420px !important; }
+#button-17d869a3, #button-ab12d90a { width: 100% !important; box-sizing: border-box; text-align: center; justify-content: center; margin-left: 0 !important; margin-right: 0 !important; }
+#row-139d51bf > div:first-child::after { content: "2 minutes · 7 questions"; display: block; text-align: center; margin-top: 8px; font: 400 14px 'Lato', system-ui, sans-serif; color: #3D1A3A; }
+#button-ab12d90a { border: 0 !important; padding-top: 8px !important; padding-bottom: 8px !important; min-height: 44px; text-decoration: underline; font-size: 16px !important; }
+#button-ab12d90a:hover { background: transparent !important; }
+
+/* Les 3 étapes en cartes numérotées */
+#text-addfe871 { counter-reset: step; max-width: 420px; }
+#text-addfe871 p { counter-increment: step; position: relative; background: #fff; border-radius: 14px; padding: 14px 16px 14px 56px !important; margin: 0 0 10px !important; text-align: left !important; font-size: 16px !important; }
+#text-addfe871 p::before { content: counter(step); position: absolute; left: 20px; top: 50%; transform: translateY(-50%); font: 800 26px 'Montserrat', system-ui, sans-serif; color: #1E4D56; }
+#text-addfe871 b { display: block; font: 800 18px 'Montserrat', system-ui, sans-serif; color: #3D1A3A; }
+
+/* Image sous le texte sur téléphone, à taille raisonnable */
+#image-6822a409 { max-width: min(100%, 360px) !important; height: auto !important; margin-left: auto !important; margin-right: auto !important; display: block; border-radius: 20px; }
+@media (max-width: 767px) { #row-8dd2f3c6 { flex-direction: column !important; } #image-6822a409 { max-width: 280px !important; } }
+</style>
+<script id="accueil-v2-js">
+(function () {
+  function apply() {
+    var title = document.querySelector('#headline-ba40bfa0 p');
+    if (title && !title.querySelector('mark') && title.textContent.indexOf('Échange.') > -1) {
+      var head = title.textContent.split('Échange.')[0];
+      var mark = document.createElement('mark');
+      mark.textContent = 'Échange.';
+      title.textContent = head.trim().replace(/ \?/g, '\u00a0?');
+      title.appendChild(document.createElement('br'));
+      title.appendChild(mark);
+    }
+    document.querySelectorAll('#text-addfe871 p').forEach(function (p) {
+      if (p.querySelector('b')) return;
+      var text = p.textContent, cut = text.indexOf('. ');
+      if (cut < 0) return;
+      var word = document.createElement('b');
+      word.textContent = text.slice(0, cut + 1);
+      p.textContent = text.slice(cut + 2);
+      p.insertBefore(word, p.firstChild);
+    });
+  }
+  function start() { apply(); [300, 1000, 2500].forEach(function (t) { setTimeout(apply, t); }); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>

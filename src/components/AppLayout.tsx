@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { useLocation, useOutlet } from 'react-router'
 import { isDemoMode } from '../app/config'
 import { isSecondaryPath, transitionDirection } from '../app/navigation'
+import { readPresenterMode } from '../app/presenter'
 import { DemoPanel } from '../demo/DemoPanel'
 import { TabBar } from './TabBar'
 import { WaitlistCard } from './WaitlistCard'
@@ -14,6 +15,9 @@ const page = {
   center: { opacity: 1, x: 0, transition: { type: 'spring' as const, stiffness: 420, damping: 36, mass: 0.8 } },
   exit: (direction: number) => ({ opacity: 0, x: direction * -18, transition: { duration: 0.12, ease: 'easeIn' as const } }),
 }
+
+// Panneau de démonstration : seulement en mode démo ET sur demande (?presentation), pas pour les visiteurs.
+const showDemoPanel = isDemoMode && readPresenterMode()
 
 /** Cadre de l'appli : écran courant animé, barre d'onglets (masquée sur les écrans secondaires), toasts. */
 export function AppLayout() {
@@ -41,7 +45,7 @@ export function AppLayout() {
           className={[
             'flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-5 pt-[max(28px,env(safe-area-inset-top))]',
             // En démo sur mobile, le bouton flottant « Démo » ne doit jamais masquer la fin de l'écran.
-            isDemoMode && withTabs ? 'pb-20 lg:pb-5' : 'pb-5',
+            showDemoPanel && withTabs ? 'pb-20 lg:pb-5' : 'pb-5',
           ].join(' ')}
         >
           <AnimatePresence mode="wait" custom={direction} initial={false} onExitComplete={onScreenReady}>
@@ -73,7 +77,7 @@ export function AppLayout() {
         </AnimatePresence>
         <ToastHost withTabs={withTabs} />
       </div>
-      {isDemoMode && <DemoPanel />}
+      {showDemoPanel && <DemoPanel />}
     </div>
   )
 }

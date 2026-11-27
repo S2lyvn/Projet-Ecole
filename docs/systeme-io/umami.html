@@ -35,11 +35,22 @@
     if (b) track('cta_click', { emplacement: b.id, texte: (b.innerText || '').trim().slice(0, 40) });
     var s = t.closest('[id^="survey-"]');
     if (s) {
-      var line = (s.innerText || '').split('\n').filter(Boolean)[0] || '';
+      var choice = t.closest('label');
       if (t.closest('button')) track('email_submit', saved);
-      else track('quiz_question', { question: line.slice(0, 80) });
+      else if (choice) trackAnswer(s, (choice.innerText || '').trim());
     }
   }, true);
+
+  // Réponses du quiz : une propriété par question (q1_taille, q6_envie…), pour compter chaque réponse dans Umami.
+  var QUESTIONS = [['taille de ton armoire', 'q1_taille'], ['quelle part', 'q2_portee'], ['Pourquoi certaines', 'q3_raison'],
+    ['estimes-tu', 'q4_valeur'], ['habitudes', 'q5_habitude'], ['au sein', 'q6_envie'], ['utiliserais', 'q7_appli']];
+  function trackAnswer(survey, answer) {
+    var question = (survey.innerText || '').split('\n').filter(Boolean)[0] || '';
+    if (!answer) return;
+    var data = { question: question.slice(0, 80) };
+    QUESTIONS.forEach(function (q) { if (question.indexOf(q[0]) > -1) data[q[1]] = answer.slice(0, 80); });
+    track('quiz_question', data);
+  }
 
   // Profondeur de défilement : 25, 50, 75 et 100 %.
   var marks = [25, 50, 75, 100];
