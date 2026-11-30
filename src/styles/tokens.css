@@ -48,6 +48,10 @@
 
   --font-display-stack: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
   --font-body-stack: 'Lato', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Écriture manuscrite de la maquette (« Bonjour Léa, ») : Caveat, chargée avec Montserrat et Lato */
+  /* Surligneur du titre de l'Accueil : haut du trait jaune (plus bas en sombre, pour garder le mot lisible) */
+  --marker-top: 58%;
+  --font-script-stack: 'Caveat', 'Segoe Script', 'Bradley Hand', cursive;
 
   color-scheme: light;
 }
@@ -91,6 +95,7 @@
     --t3: #43264a;
     --t4: #1f4347;
     --t5: #4a2b44;
+  --marker-top: 82%;
     color-scheme: dark;
   }
 }
@@ -133,5 +138,6 @@
   --t3: #43264a;
   --t4: #1f4347;
   --t5: #4a2b44;
+  --marker-top: 82%;
   color-scheme: dark;
 }

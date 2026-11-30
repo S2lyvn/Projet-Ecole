@@ -19,7 +19,8 @@ export function TabBar() {
   return (
     <nav
       aria-label={lang === 'en' ? 'Main navigation' : 'Navigation principale'}
-      className="flex items-end gap-0.5 border-t border-line bg-surface px-1.5 pt-2 pb-[max(14px,env(safe-area-inset-bottom))]"
+      // Barre flottante de la maquette : posée au-dessus du fond, coins arrondis, ombre douce.
+      className="mx-3 mb-[max(10px,env(safe-area-inset-bottom))] flex items-end gap-0.5 rounded-[28px] border border-line bg-surface px-1.5 pt-2 pb-2 shadow-[var(--shadow-md)]"
     >
       {TABS.map((tab) => {
         const label = lang === 'en' ? tab.en : tab.fr
@@ -36,8 +37,10 @@ export function TabBar() {
                     animate={{ scale: isActive ? 1.06 : 1 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 24 }}
                     className={[
-                      '-mt-6 grid size-14 place-items-center rounded-full bg-sun text-on-sun shadow-[var(--shadow-sun)] ring-4 ring-surface',
-                      isActive ? 'outline-2 outline-offset-2 outline-accent' : '',
+                      // Bouton central surélevé, avec un halo jaune soleil.
+                      '-mt-8 grid size-[60px] place-items-center rounded-full bg-sun text-on-sun ring-[5px] ring-surface',
+                      'shadow-[0_0_0_10px_rgba(255,200,61,0.22),var(--shadow-sun)]',
+                      isActive ? 'outline-2 outline-offset-4 outline-accent' : '',
                     ].join(' ')}
                   >
                     <Icon name={tab.icon} size={26} />
@@ -55,19 +58,19 @@ export function TabBar() {
             end={tab.to === '/'}
             className={({ isActive }) =>
               [
-                'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[14px] text-[11px] leading-none tracking-[-0.01em] transition-colors',
+                'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 pb-1.5 text-[11px] leading-none tracking-[-0.01em] transition-colors',
                 isActive ? 'font-bold text-accent-ink' : 'font-medium text-muted',
               ].join(' ')
             }
           >
             {({ isActive }) => (
               <>
-                {/* La pastille de l'onglet actif glisse d'un onglet à l'autre. */}
+                {/* Le point de l'onglet actif glisse d'un onglet à l'autre. */}
                 {isActive && (
                   <motion.span
-                    layoutId="tab-pill"
+                    layoutId="tab-dot"
                     transition={{ type: 'spring', stiffness: 520, damping: 40 }}
-                    className="absolute inset-0 rounded-[14px] bg-accent-tint"
+                    className="absolute bottom-0 size-1.5 rounded-full bg-accent"
                   />
                 )}
                 <motion.span

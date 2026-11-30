@@ -37,6 +37,7 @@
 
   --font-display: var(--font-display-stack);
   --font-body: var(--font-body-stack);
+  --font-script: var(--font-script-stack);
 }
 
 @layer base {
